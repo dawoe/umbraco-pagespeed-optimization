@@ -19,6 +19,7 @@ using Umbraco.Community.PagespeedOptimizer.Infrastructure.Caching.Notifications;
 using Umbraco.Community.PagespeedOptimizer.Infrastructure.OptionsConfiguration;
 using Umbraco.Community.PagespeedOptimizer.Infrastructure.Persistence;
 using Umbraco.Community.PagespeedOptimizer.Infrastructure.Persistence.Notifications;
+using Umbraco.Community.PagespeedOptimizer.Infrastructure.Persistence.Providers;
 using Umbraco.Community.PagespeedOptimizer.Infrastructure.Persistence.Repositories;
 using Umbraco.Community.PagespeedOptimizer.Infrastructure.Services;
 using Umbraco.Extensions;
@@ -139,15 +140,16 @@ internal static class UmbracoBuilderExtensions
     private static IUmbracoBuilder AddMediaExceptionPersistence(this IUmbracoBuilder builder)
     {
         builder.Services.AddUmbracoDbContext<PageSpeedOptimizerDbContext>(
-            (_, optionsBuilder, connectionString, providerName) =>
+            (serviceProvider, optionsBuilder, connectionString, providerName) =>
             {
                 if (connectionString is not null && providerName is not null)
                 {
-                    optionsBuilder.UseDatabaseProvider(providerName, connectionString);
+                    serviceProvider.GetRequiredService<DatabaseProviderSelector>().Select(providerName)?.ConfigureDbContext(optionsBuilder, connectionString);
                 }
             },
             shareUmbracoConnection: true);
 
+        builder.Services.AddSingleton<DatabaseProviderSelector>();
         builder.Services.AddSingleton<IMediaExceptionRepository, MediaExceptionRepository>();
 
         builder.AddNotificationAsyncHandler<UmbracoApplicationStartedNotification, RunMediaExceptionsMigration>();
