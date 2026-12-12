@@ -17,12 +17,17 @@ src/
 ├── code/
 │   ├── Umbraco.Community.PagespeedOptimizer/          # Entry point, WebApplication extensions
 │   ├── Umbraco.Community.PagespeedOptimizer.Core/     # Configuration POCOs
-│   ├── Umbraco.Community.PagespeedOptimizer.Infrastructure/  # Composers, middleware, URL generators
+│   ├── Umbraco.Community.PagespeedOptimizer.Infrastructure/  # Composers, middleware, URL generators, DbContext, migration service
+│   ├── Umbraco.Community.PagespeedOptimizer.Persistence.Sqlite/     # SQLite provider + EF migrations (IsPackable=false, bundled into the main package)
+│   ├── Umbraco.Community.PagespeedOptimizer.Persistence.SqlServer/  # SQL Server provider + EF migrations (IsPackable=false, bundled into the main package)
 │   └── Umbraco.Community.PagespeedOptimizer.BackOffice/      # Razor class library for back-office UI
 ├── test/
 │   ├── Umbraco.Community.PagespeedOptimizer.Infrastructure.Tests/
-│   └── Umbraco.Community.PagespeedOptimizer.BackOffice.Tests/
+│   ├── Umbraco.Community.PagespeedOptimizer.BackOffice.Tests/
+│   └── Umbraco.Community.PagespeedOptimizer.Integration.Tests/  # Persistence (SQLite + SQL Server) and boot tests
 └── Directory.Packages.props   # Central package version management
+scripts/                       # add-migration.ps1, check-pending-model-changes.ps1
+.github/scripts/               # check-package.ps1
 ```
 
 ## Common Commands
@@ -40,9 +45,23 @@ dotnet test -c Release --no-restore --no-build /p:CollectCoverage=true /p:Coverl
 # Run a single test project
 dotnet test src/test/Umbraco.Community.PagespeedOptimizer.Infrastructure.Tests/
 
-# Pack NuGet
-dotnet pack -c Release --no-restore --no-build src/
+# Fail when the EF model has changes no migration covers (SQLite and SQL Server; restores dotnet-ef itself)
+pwsh scripts/check-pending-model-changes.ps1
+
+# Add an EF migration to BOTH provider projects (no running site or database needed)
+pwsh scripts/add-migration.ps1 -Name <Name>
+
+# Pack NuGet, then check the four packages (what CI does)
+dotnet pack -c Release --no-restore --no-build --output artifacts/nuget src/
+pwsh .github/scripts/check-package.ps1 -PackageDirectory artifacts/nuget
 ```
+
+### SQL Server tests locally
+
+The persistence integration tests also run against SQL Server. Set `PSO_SQLSERVER_CONNECTION` to a **server-level**
+connection string (the tests create and drop their own databases), for example a LocalDB instance:
+`Server=(localdb)\<instance>;Integrated Security=true;TrustServerCertificate=True`. When it is not set, those tests are
+ignored. In CI `PSO_REQUIRE_SQLSERVER=true` makes a missing connection a failure instead.
 
 ### Regenerating the OpenAPI document / TypeScript client
 
@@ -53,6 +72,8 @@ The management API's OpenAPI document is served at `/umbraco/openapi/pagespeed-o
 2. `curl -sk https://localhost:44371/umbraco/openapi/pagespeed-optimizer-management-api.json -o swagger.json` into `src/code/Umbraco.Community.PagespeedOptimizer.BackOffice.Client/`.
 3. Strip the top-level `servers` block before committing — it carries the dev machine's own `https://localhost:44371/` into the generated `client.gen.ts` / `types.gen.ts` as a hard-coded `baseUrl` and would ship in the production bundle.
 4. In `src/code/Umbraco.Community.PagespeedOptimizer.BackOffice.Client/`, run `npm run generate-api` and rebuild with `npm run build`.
+
+Note: the 503 response added to the media exception endpoints is not yet in the committed `swagger.json` / generated TypeScript client; the next regeneration will pick it up.
 
 ## Code Style
 
@@ -69,13 +90,27 @@ StyleCop.Analyzers is enforced with warnings-as-errors. Key rules from `src/styl
 - **`WebApplicationExtensions`** exposes the `UsePageSpeedOptimizer()` extension called in `Program.cs` of the consuming site.
 - **`StaticFileOptionsConfiguration`** configures cache headers on static files via `IPostConfigureOptions<StaticFileOptions>`.
 - **`OptimizedImageUrlGenerator`** wraps Umbraco's `IImageUrlGenerator` to inject quality/format parameters (decorator pattern). Before falling back to global `ImageOptimizationSettings`, it consults `IMediaExceptionCache` for a per-media quality/WebP override; the cache is isolated-cache-backed and only ever rebuilt asynchronously (via `MediaExceptionCacheRefresher` plus startup/refresh notification handlers), never inline on the `GetImageUrl()` hot path.
+- **Media exception persistence** (EF Core, `PageSpeedOptimizerDbContext`, table `PageSpeedOptimizer_MediaExceptions`). All of this is `internal`; there are no custom providers.
+  - `IPageSpeedOptimizerDatabaseProvider` (Infrastructure) is implemented once per database in `.Persistence.Sqlite` / `.Persistence.SqlServer` (each with its own composer, design-time factory and `Migrations/`). `DatabaseProviderSelector` picks the provider whose `ProviderName` matches Umbraco's `ConnectionStrings.ProviderName` (`Microsoft.Data.Sqlite` / `Microsoft.Data.SqlClient`); with no match the DbContext options stay unconfigured.
+  - `MediaExceptionMigrationService` is a `BackgroundService`: it waits for `RuntimeLevel.Run`, runs `Database.MigrateAsync()` once, then sets `PersistenceState` to `Available` (or `Unavailable` on no provider / migration failure; neither stops the site). `Pending` is the initial state.
+  - `MediaExceptionCache.RebuildAsync` only stores an empty map unless persistence is `Available`; the migration service rebuilds the cache after a successful migration. While unavailable, `OptimizedImageUrlGenerator` falls back to the global `ImageOptimizationSettings`, and the media exception management API endpoints that touch the database answer 503 (`MediaExceptionStorageUnavailableException` mapped to a ProblemDetails response); `GetDefaultValues` is unaffected.
+  - **Rule: the migration service must never constructor-inject anything that reaches the EF scope provider or the pooled DbContext factory.** Doing so freezes `DbContextOptions` before the connection string exists on a fresh install, so the migration can never run. The service resolves the DbContext factory and the cache lazily, and `MediaExceptionRepository` takes `Lazy<IEFCoreScopeProvider<PageSpeedOptimizerDbContext>>`. Keep new consumers on the startup path lazy in the same way.
+  - **Never change or re-ID `20260630132738_InitialCreate`** (in either provider project): existing installs have it recorded in `__EFMigrationsHistory`. New schema changes get new migrations via `scripts/add-migration.ps1`; CI runs `check-pending-model-changes.ps1`.
 - All features are independently toggled and configured via `appsettings.json` under the `Umbraco:Community:PageSpeedOptimizer` key.
 - **`BackOffice` project** is a Razor class library (`Microsoft.NET.Sdk.Razor`) that will host back-office UI for managing the optimizer settings from within the Umbraco admin panel.
 - **Media Exception Workspace View** — `pagespeedoptimizer.workspaceView.mediaException` (in `Umbraco.Community.PagespeedOptimizer.BackOffice.Client/src/workspaces/media-exception/`) shows an "Override image optimizations" toggle, quality slider, and Force WebP toggle on Media items of type "Image", backed by `MediaExceptionManagementApiController`. It is gated by three workspace conditions: `Umb.Workspace.Media`, the built-in `Umb.Condition.WorkspaceContentTypeAlias` (matching `Image`), and a custom `pagespeedoptimizer.condition.imageOptimizationEnabled` condition (in `src/conditions/image-optimization-enabled/`) that calls the `GetDefaultValues` endpoint to check `ImageOptimizationSettings.Enabled`. The view has its own Save button — Umbraco's workspace/save pipeline has no extension point for a `workspaceView` to hook into a host workspace's native save.
 
+## Packaging
+
+The main package `Umbraco.Community.PagespeedOptimizer` bundles the two persistence assemblies (dll + xml docs, into `lib/net10.0`; they are never published as their own packages) and pins `.Infrastructure` to the exact same version (`[x.y.z]`). `.github/scripts/check-package.ps1` verifies the four packages (main, Core, Infrastructure, BackOffice): bundled persistence DLLs present, pinned dependency, compiled client assets, and no dependency on a non-existent `Persistence.*` package.
+
+## Integration tests
+
+`Umbraco.Community.PagespeedOptimizer.Integration.Tests` has persistence tests (SQLite always, SQL Server via `PSO_SQLSERVER_CONNECTION`) and boot tests that start the package in a test server with and without a database provider. Boot tests must derive from `UmbracoTestServerTestBase` so that composers actually run.
+
 ## Test Sites
 
-`test-sites/Website-V18/` is a full Umbraco v18 site (Clean 8.0.1 starter kit) used for manual testing. It is in the solution but is not packed or published.
+`test-sites/Website-V18/` is a full Umbraco v18 site (Clean 8.0.1 starter kit) used for manual testing. It is in the solution but is not packed or published. It references the two persistence projects directly (the local main package only bundles them at pack time).
 
 `test-sites/Website-V17/` is the previous Umbraco v17 site. It is deliberately **outside** the solution and references the published `Umbraco.Community.PagespeedOptimizer` 17.2.1 NuGet package rather than the local sources, which now target Umbraco 18. Keep it that way — adding it back to the solution will break `dotnet restore src/`.
 
