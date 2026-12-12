@@ -132,6 +132,7 @@ internal sealed class MediaExceptionMigrationServiceTests
             Assert.That(this.state.Status, Is.EqualTo(PersistenceStatus.Available));
             Assert.That(this.calls, Is.EqualTo(new[] { "migrate", "rebuild:Available" }));
             Assert.That(this.logger.Errors, Is.Empty);
+            Assert.That(this.logger.Informations, Does.Contain("Page Speed Optimizer: media exceptions table is ready."));
         });
         this.cache.Verify(c => c.RebuildAsync(), Times.Once);
     }

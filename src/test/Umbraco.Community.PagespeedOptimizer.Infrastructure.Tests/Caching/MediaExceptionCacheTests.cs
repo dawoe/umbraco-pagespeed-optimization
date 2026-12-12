@@ -169,32 +169,23 @@ internal sealed class MediaExceptionCacheTests
     }
 
     /// <summary>
-    /// Tests that a rebuild while the persistence is still pending waits for the migration outcome before querying.
+    /// Tests that a rebuild while the persistence is still pending neither waits nor queries the repository, so a cache
+    /// refresh notification never blocks a thread on the migration.
     /// </summary>
-    /// <returns>A task representing the asynchronous test.</returns>
     [Test]
-    public async Task RebuildAsync_When_Pending_Waits_For_Ready()
+    public void RebuildAsync_When_Pending_Does_Not_Wait_Or_Query()
     {
-        var mediaKey = Guid.NewGuid();
-        this.repositoryMock
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new List<MediaException> { new() { Id = Guid.NewGuid(), MediaKey = mediaKey, Quality = 60, ForceWebp = true } });
-        this.publishedUrlProviderMock
-            .Setup(p => p.GetMediaUrl(mediaKey, It.IsAny<UrlMode>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<Uri?>()))
-            .Returns("/media/1001/photo.jpg");
         var state = new PersistenceState();
         var pendingCache = this.CreateCache(state);
 
         var rebuild = pendingCache.RebuildAsync();
 
-        Assert.That(rebuild.IsCompleted, Is.False);
+        Assert.Multiple(() =>
+        {
+            Assert.That(rebuild.IsCompleted, Is.True);
+            Assert.That(pendingCache.GetByImageUrl("/media/1001/photo.jpg"), Is.Null);
+        });
         this.repositoryMock.Verify(r => r.GetAllAsync(It.IsAny<CancellationToken>()), Times.Never);
-
-        state.SetAvailable();
-        await rebuild.WaitAsync(TimeSpan.FromSeconds(5));
-
-        Assert.That(pendingCache.GetByImageUrl("/media/1001/photo.jpg"), Is.Not.Null);
-        this.repositoryMock.Verify(r => r.GetAllAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     private MediaExceptionCache CreateCache(PersistenceState state) =>

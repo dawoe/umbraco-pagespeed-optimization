@@ -31,7 +31,7 @@ internal sealed class MediaExceptionCache : IMediaExceptionCache
     /// <param name="repository">The media exception repository.</param>
     /// <param name="publishedUrlProvider">Used to resolve a media key to its current URL.</param>
     /// <param name="umbracoContextFactory">Used to provide an ambient Umbraco context during background rebuilds.</param>
-    /// <param name="persistenceState">The persistence state; a rebuild waits for it and skips the database when it is unavailable.</param>
+    /// <param name="persistenceState">The persistence state; a rebuild only queries the database when it is available.</param>
     public MediaExceptionCache(
         AppCaches appCaches,
         IMediaExceptionRepository repository,
@@ -64,8 +64,10 @@ internal sealed class MediaExceptionCache : IMediaExceptionCache
     {
         var map = new Dictionary<string, MediaException>(StringComparer.OrdinalIgnoreCase);
 
-        // Without a migrated table the map stays empty, so image URLs use the global image optimization settings.
-        if (!await this.persistenceState.WaitUntilReadyAsync(CancellationToken.None))
+        // Without a migrated table the map stays empty, so image URLs use the global image optimization settings. A
+        // pending migration is not awaited: cache refreshes are handled synchronously by Umbraco's event aggregator, and
+        // the migration service rebuilds the cache from the database right after it sets the persistence available.
+        if (this.persistenceState.Status != PersistenceStatus.Available)
         {
             this.Store(map);
             return;

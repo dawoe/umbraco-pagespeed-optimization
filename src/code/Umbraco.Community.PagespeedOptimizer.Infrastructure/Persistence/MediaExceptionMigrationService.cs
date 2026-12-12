@@ -123,6 +123,7 @@ internal sealed class MediaExceptionMigrationService : BackgroundService
             await using PageSpeedOptimizerDbContext dbContext = await factory.CreateDbContextAsync(cancellationToken);
             await this.MigrateAsync(dbContext, cancellationToken);
             this.persistenceState.SetAvailable();
+            this.logger.LogInformation("Page Speed Optimizer: media exceptions table is ready.");
             return true;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
