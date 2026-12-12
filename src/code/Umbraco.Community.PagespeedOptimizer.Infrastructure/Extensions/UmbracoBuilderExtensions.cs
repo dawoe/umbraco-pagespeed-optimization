@@ -8,7 +8,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Umbraco.Cms.Core.DependencyInjection;
 using Umbraco.Cms.Core.Media;
-using Umbraco.Cms.Core.Notifications;
 using Umbraco.Cms.Imaging.ImageSharp.Media;
 using Umbraco.Community.PagespeedOptimizer.Core.Caching;
 using Umbraco.Community.PagespeedOptimizer.Core.Configuration;
@@ -18,7 +17,6 @@ using Umbraco.Community.PagespeedOptimizer.Infrastructure.Caching;
 using Umbraco.Community.PagespeedOptimizer.Infrastructure.Caching.Notifications;
 using Umbraco.Community.PagespeedOptimizer.Infrastructure.OptionsConfiguration;
 using Umbraco.Community.PagespeedOptimizer.Infrastructure.Persistence;
-using Umbraco.Community.PagespeedOptimizer.Infrastructure.Persistence.Notifications;
 using Umbraco.Community.PagespeedOptimizer.Infrastructure.Persistence.Providers;
 using Umbraco.Community.PagespeedOptimizer.Infrastructure.Persistence.Repositories;
 using Umbraco.Community.PagespeedOptimizer.Infrastructure.Services;
@@ -133,7 +131,8 @@ internal static class UmbracoBuilderExtensions
     }
 
     /// <summary>
-    /// Registers persistence services for media exceptions, including the DbContext, repository, and migration notification handler.
+    /// Registers persistence services for media exceptions: the DbContext, the provider selector, the repository, the
+    /// persistence state and the background service that migrates the table once Umbraco runs.
     /// </summary>
     /// <param name="builder">A <see cref="IUmbracoBuilder"/>.</param>
     /// <returns>Updated <see cref="IUmbracoBuilder"/>.</returns>
@@ -152,13 +151,17 @@ internal static class UmbracoBuilderExtensions
         builder.Services.AddSingleton<DatabaseProviderSelector>();
         builder.Services.AddSingleton<IMediaExceptionRepository, MediaExceptionRepository>();
 
-        builder.AddNotificationAsyncHandler<UmbracoApplicationStartedNotification, RunMediaExceptionsMigration>();
+        builder.Services.TryAddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton<PersistenceState>();
+        builder.Services.AddHostedService<MediaExceptionMigrationService>();
 
         return builder;
     }
 
     /// <summary>
-    /// Registers the media exception cache, the service that keeps it in sync with writes, the cache refresher, and the notification handlers that rebuild it asynchronously.
+    /// Registers the media exception cache, the service that keeps it in sync with writes, the cache refresher, and the
+    /// notification handler that rebuilds it on a cache refresh. The first build runs after the migration
+    /// (<see cref="MediaExceptionMigrationService"/>).
     /// </summary>
     /// <param name="builder">A <see cref="IUmbracoBuilder"/>.</param>
     /// <returns>Updated <see cref="IUmbracoBuilder"/>.</returns>
@@ -169,7 +172,6 @@ internal static class UmbracoBuilderExtensions
 
         builder.CacheRefreshers().Add<MediaExceptionCacheRefresher>();
 
-        builder.AddNotificationAsyncHandler<UmbracoApplicationStartedNotification, RebuildMediaExceptionCacheOnStartup>();
         builder.AddNotificationAsyncHandler<MediaExceptionCacheRefresherNotification, RebuildMediaExceptionCacheOnRefresh>();
 
         return builder;

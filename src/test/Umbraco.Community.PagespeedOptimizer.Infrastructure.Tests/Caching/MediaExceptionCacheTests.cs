@@ -9,6 +9,7 @@ using Umbraco.Cms.Core.Web;
 using Umbraco.Community.PagespeedOptimizer.Core.Models;
 using Umbraco.Community.PagespeedOptimizer.Core.Repositories;
 using Umbraco.Community.PagespeedOptimizer.Infrastructure.Caching;
+using Umbraco.Community.PagespeedOptimizer.Infrastructure.Persistence;
 
 namespace Umbraco.Community.PagespeedOptimizer.Infrastructure.Tests.Caching;
 
@@ -22,6 +23,7 @@ internal sealed class MediaExceptionCacheTests
     private Mock<IPublishedUrlProvider> publishedUrlProviderMock = null!;
     private Mock<IUmbracoContextFactory> umbracoContextFactoryMock = null!;
     private AppCaches appCaches = null!;
+    private PersistenceState persistenceState = null!;
     private MediaExceptionCache cache = null!;
 
     /// <summary>
@@ -40,11 +42,10 @@ internal sealed class MediaExceptionCacheTests
 
         this.appCaches = new AppCaches(new ObjectCacheAppCache(), Mock.Of<IRequestCache>(), new IsolatedCaches(_ => new ObjectCacheAppCache()));
 
-        this.cache = new MediaExceptionCache(
-            this.appCaches,
-            this.repositoryMock.Object,
-            this.publishedUrlProviderMock.Object,
-            this.umbracoContextFactoryMock.Object);
+        this.persistenceState = new PersistenceState();
+        this.persistenceState.SetAvailable();
+
+        this.cache = this.CreateCache(this.persistenceState);
     }
 
     /// <summary>
@@ -140,4 +141,67 @@ internal sealed class MediaExceptionCacheTests
 
         Assert.That(result, Is.Null);
     }
+
+    /// <summary>
+    /// Tests that a rebuild while the persistence is unavailable (e.g. a distributed cache refresh after a failed
+    /// migration) stores an empty map without querying the missing table, so image URLs fall back to the global
+    /// settings (Review Focus 3).
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task RebuildAsync_When_Persistence_Unavailable_Stores_Empty_Map_Without_Querying()
+    {
+        var state = new PersistenceState();
+        state.SetUnavailable();
+        var unavailableCache = this.CreateCache(state);
+
+        // Throwing here fails the test: a refresh while unavailable must not throw.
+        await unavailableCache.RebuildAsync();
+
+        var stored = this.appCaches.IsolatedCaches.GetOrCreate<MediaException>().Get("PageSpeedOptimizer_MediaExceptionsByUrl");
+        Assert.Multiple(() =>
+        {
+            Assert.That(unavailableCache.GetByImageUrl("/media/1001/photo.jpg"), Is.Null);
+            Assert.That(stored, Is.InstanceOf<Dictionary<string, MediaException>>().And.Empty);
+        });
+        this.repositoryMock.VerifyNoOtherCalls();
+        this.umbracoContextFactoryMock.VerifyNoOtherCalls();
+    }
+
+    /// <summary>
+    /// Tests that a rebuild while the persistence is still pending waits for the migration outcome before querying.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task RebuildAsync_When_Pending_Waits_For_Ready()
+    {
+        var mediaKey = Guid.NewGuid();
+        this.repositoryMock
+            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<MediaException> { new() { Id = Guid.NewGuid(), MediaKey = mediaKey, Quality = 60, ForceWebp = true } });
+        this.publishedUrlProviderMock
+            .Setup(p => p.GetMediaUrl(mediaKey, It.IsAny<UrlMode>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<Uri?>()))
+            .Returns("/media/1001/photo.jpg");
+        var state = new PersistenceState();
+        var pendingCache = this.CreateCache(state);
+
+        var rebuild = pendingCache.RebuildAsync();
+
+        Assert.That(rebuild.IsCompleted, Is.False);
+        this.repositoryMock.Verify(r => r.GetAllAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+        state.SetAvailable();
+        await rebuild.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.That(pendingCache.GetByImageUrl("/media/1001/photo.jpg"), Is.Not.Null);
+        this.repositoryMock.Verify(r => r.GetAllAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    private MediaExceptionCache CreateCache(PersistenceState state) =>
+        new(
+            this.appCaches,
+            this.repositoryMock.Object,
+            this.publishedUrlProviderMock.Object,
+            this.umbracoContextFactoryMock.Object,
+            state);
 }

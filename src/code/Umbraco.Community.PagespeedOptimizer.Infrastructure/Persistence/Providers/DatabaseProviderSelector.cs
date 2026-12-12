@@ -11,8 +11,8 @@ internal sealed class DatabaseProviderSelector(IEnumerable<IPageSpeedOptimizerDa
     private readonly IPageSpeedOptimizerDatabaseProvider[] providers = [.. providers];
 
     /// <summary>
-    /// Selects the provider for a provider name. The match ignores case; with several matches the last registered
-    /// wins, so a custom provider registered after the built-in one replaces it.
+    /// Selects the provider for a provider name. The match ignores case; the last registered provider with a
+    /// matching name wins.
     /// </summary>
     /// <param name="providerName">The name of Umbraco's database provider.</param>
     /// <returns>The provider, or <c>null</c> when none serves the name.</returns>

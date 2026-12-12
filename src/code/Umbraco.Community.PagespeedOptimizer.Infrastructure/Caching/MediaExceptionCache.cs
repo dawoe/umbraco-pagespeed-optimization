@@ -7,6 +7,7 @@ using Umbraco.Cms.Core.Web;
 using Umbraco.Community.PagespeedOptimizer.Core.Caching;
 using Umbraco.Community.PagespeedOptimizer.Core.Models;
 using Umbraco.Community.PagespeedOptimizer.Core.Repositories;
+using Umbraco.Community.PagespeedOptimizer.Infrastructure.Persistence;
 
 namespace Umbraco.Community.PagespeedOptimizer.Infrastructure.Caching;
 
@@ -21,6 +22,7 @@ internal sealed class MediaExceptionCache : IMediaExceptionCache
     private readonly IMediaExceptionRepository repository;
     private readonly IPublishedUrlProvider publishedUrlProvider;
     private readonly IUmbracoContextFactory umbracoContextFactory;
+    private readonly PersistenceState persistenceState;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MediaExceptionCache"/> class.
@@ -29,16 +31,19 @@ internal sealed class MediaExceptionCache : IMediaExceptionCache
     /// <param name="repository">The media exception repository.</param>
     /// <param name="publishedUrlProvider">Used to resolve a media key to its current URL.</param>
     /// <param name="umbracoContextFactory">Used to provide an ambient Umbraco context during background rebuilds.</param>
+    /// <param name="persistenceState">The persistence state; a rebuild waits for it and skips the database when it is unavailable.</param>
     public MediaExceptionCache(
         AppCaches appCaches,
         IMediaExceptionRepository repository,
         IPublishedUrlProvider publishedUrlProvider,
-        IUmbracoContextFactory umbracoContextFactory)
+        IUmbracoContextFactory umbracoContextFactory,
+        PersistenceState persistenceState)
     {
         this.appCaches = appCaches;
         this.repository = repository;
         this.publishedUrlProvider = publishedUrlProvider;
         this.umbracoContextFactory = umbracoContextFactory;
+        this.persistenceState = persistenceState;
     }
 
     /// <inheritdoc />
@@ -57,9 +62,16 @@ internal sealed class MediaExceptionCache : IMediaExceptionCache
     /// <inheritdoc />
     public async Task RebuildAsync()
     {
-        var exceptions = await this.repository.GetAllAsync();
-
         var map = new Dictionary<string, MediaException>(StringComparer.OrdinalIgnoreCase);
+
+        // Without a migrated table the map stays empty, so image URLs use the global image optimization settings.
+        if (!await this.persistenceState.WaitUntilReadyAsync(CancellationToken.None))
+        {
+            this.Store(map);
+            return;
+        }
+
+        var exceptions = await this.repository.GetAllAsync();
 
         using (this.umbracoContextFactory.EnsureUmbracoContext())
         {
@@ -76,6 +88,11 @@ internal sealed class MediaExceptionCache : IMediaExceptionCache
             }
         }
 
+        this.Store(map);
+    }
+
+    private void Store(Dictionary<string, MediaException> map)
+    {
         var isolatedCache = this.appCaches.IsolatedCaches.GetOrCreate<MediaException>();
         isolatedCache.Insert(CacheKey, () => map);
     }

@@ -25,6 +25,12 @@
           "Microsoft.Extensions.Logging": "10.0.6"
         }
       },
+      "Microsoft.Extensions.TimeProvider.Testing": {
+        "type": "Direct",
+        "requested": "[10.11.1, )",
+        "resolved": "10.11.1",
+        "contentHash": "+ao8Sj5oSSANi3rM1JN0u/76bTE61Afxb2idMhlLjB84Z/bFArnUQeRrXOqzqaqj8bxqPQQUKXwv3jai+IN+GA=="
+      },
       "Microsoft.NET.Test.Sdk": {
         "type": "Direct",
         "requested": "[18.0.1, )",
@@ -1512,6 +1518,22 @@
           "Umbraco.Cms.Persistence.EFCore": "[18.1.1, 19.0.0)",
           "Umbraco.Cms.Web.Website": "[18.1.1, 19.0.0)",
           "Umbraco.Community.PagespeedOptimizer.Core": "[18.0.0, )"
+        }
+      },
+      "umbraco.community.pagespeedoptimizer.persistence.sqlite": {
+        "type": "Project",
+        "dependencies": {
+          "Umbraco.Cms.Core": "[18.1.1, 19.0.0)",
+          "Umbraco.Cms.Web.Website": "[18.1.1, 19.0.0)",
+          "Umbraco.Community.PagespeedOptimizer.Infrastructure": "[18.0.0, )"
+        }
+      },
+      "umbraco.community.pagespeedoptimizer.persistence.sqlserver": {
+        "type": "Project",
+        "dependencies": {
+          "Umbraco.Cms.Core": "[18.1.1, 19.0.0)",
+          "Umbraco.Cms.Web.Website": "[18.1.1, 19.0.0)",
+          "Umbraco.Community.PagespeedOptimizer.Infrastructure": "[18.0.0, )"
         }
       },
       "Umbraco.Cms.Imaging.ImageSharp": {
