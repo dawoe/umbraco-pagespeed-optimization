@@ -78,8 +78,21 @@ internal sealed class MediaExceptionMigrationServiceTests
     }
 
     /// <summary>
-    /// Nothing happens while Umbraco installs; once it runs, the provider name is read and the migration runs once
-    /// (Review Focus 1: the connection string may only exist once the install finished).
+    /// Constructing the service, as the host does for every hosted service before any starts, resolves neither the
+    /// context factory nor the cache.
+    /// </summary>
+    [Test]
+    public void Constructing_Resolves_Neither_Factory_Nor_Cache()
+    {
+        this.service = this.CreateService(KnownProviderName);
+
+        Assert.That(this.calls, Is.Empty);
+    }
+
+    /// <summary>
+    /// Nothing happens while Umbraco installs, and neither the context factory nor the cache is resolved; once it runs,
+    /// the provider name is read and the migration runs once (Review Focus 1: the connection string may only exist once
+    /// the install finished).
     /// </summary>
     /// <returns>A task.</returns>
     [Test]
@@ -109,6 +122,7 @@ internal sealed class MediaExceptionMigrationServiceTests
         Assert.Multiple(() =>
         {
             Assert.That(this.calls.Count(c => c == "migrate"), Is.EqualTo(1));
+            Assert.That(this.calls.Count(c => c == "resolve:factory"), Is.EqualTo(1));
             Assert.That(providerNameReadLevels, Is.Not.Empty);
             Assert.That(providerNameReadLevels, Is.All.EqualTo(RuntimeLevel.Run));
             Assert.That(this.state.Status, Is.EqualTo(PersistenceStatus.Available));
@@ -130,7 +144,7 @@ internal sealed class MediaExceptionMigrationServiceTests
         Assert.Multiple(() =>
         {
             Assert.That(this.state.Status, Is.EqualTo(PersistenceStatus.Available));
-            Assert.That(this.calls, Is.EqualTo(new[] { "migrate", "rebuild:Available" }));
+            Assert.That(this.calls, Is.EqualTo(new[] { "resolve:factory", "migrate", "resolve:cache", "rebuild:Available" }));
             Assert.That(this.logger.Errors, Is.Empty);
             Assert.That(this.logger.Informations, Does.Contain("Page Speed Optimizer: media exceptions table is ready."));
         });
@@ -206,6 +220,7 @@ internal sealed class MediaExceptionMigrationServiceTests
             Assert.That(this.logger.Errors, Has.Count.EqualTo(1));
             Assert.That(this.logger.Errors[0], Does.StartWith("Page Speed Optimizer:"));
             Assert.That(this.logger.ErrorExceptions[0], Is.SameAs(failure));
+            Assert.That(this.calls, Does.Not.Contain("resolve:cache"));
         });
         this.cache.Verify(c => c.RebuildAsync(), Times.Never);
     }
@@ -272,7 +287,20 @@ internal sealed class MediaExceptionMigrationServiceTests
         var knownProvider = new Mock<IPageSpeedOptimizerDatabaseProvider>();
         knownProvider.SetupGet(p => p.ProviderName).Returns(KnownProviderName);
 
-        var serviceProvider = new ServiceCollection().AddSingleton(this.factory.Object).BuildServiceProvider();
+        // Records when the service resolves what reaches Umbraco's pooled DbContext factory: on a fresh install that
+        // must not happen before Umbraco runs, or the context options are fixed without a connection string.
+        var serviceProvider = new ServiceCollection()
+            .AddSingleton(_ =>
+            {
+                this.calls.Enqueue("resolve:factory");
+                return this.factory.Object;
+            })
+            .AddSingleton(_ =>
+            {
+                this.calls.Enqueue("resolve:cache");
+                return this.cache.Object;
+            })
+            .BuildServiceProvider();
         var settings = new PageSpeedOptimizerSettings { ImageOptimization = { Enabled = imageOptimizationEnabled } };
 
         var result = new MediaExceptionMigrationService(
@@ -281,7 +309,6 @@ internal sealed class MediaExceptionMigrationServiceTests
             new DatabaseProviderSelector([knownProvider.Object]),
             connectionStrings.Object,
             serviceProvider,
-            this.cache.Object,
             Options.Create(settings),
             this.time,
             this.logger);

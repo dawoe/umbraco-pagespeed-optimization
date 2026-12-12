@@ -1,6 +1,7 @@
 // Copyright (c) Dave Woestenborghs and contributors. Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using Microsoft.EntityFrameworkCore;
+using Umbraco.Cms.Persistence.EFCore.Scoping;
 using Umbraco.Community.PagespeedOptimizer.Core.Models;
 using Umbraco.Community.PagespeedOptimizer.Infrastructure.Persistence;
 using Umbraco.Community.PagespeedOptimizer.Infrastructure.Persistence.Repositories;
@@ -35,7 +36,8 @@ internal sealed class RepositoryTests : MediaExceptionDatabaseFixture
             await dbContext.MediaExceptions.ExecuteDeleteAsync();
         }
 
-        this.repository = new MediaExceptionRepository(new TestEfCoreScopeProvider(() => this.CreateContext()));
+        this.repository = new MediaExceptionRepository(
+            new Lazy<IEFCoreScopeProvider<PageSpeedOptimizerDbContext>>(() => new TestEfCoreScopeProvider(() => this.CreateContext())));
     }
 
     /// <summary>

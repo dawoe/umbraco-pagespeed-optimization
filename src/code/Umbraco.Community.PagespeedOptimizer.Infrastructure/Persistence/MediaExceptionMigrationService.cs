@@ -19,6 +19,12 @@ namespace Umbraco.Community.PagespeedOptimizer.Infrastructure.Persistence;
 /// media exception cache. A missing database provider or a failed migration makes the persistence unavailable instead
 /// of stopping the site.
 /// </summary>
+/// <remarks>
+/// The host constructs every hosted service before any starts, which on a fresh install is before the connection string
+/// exists. Umbraco's pooled DbContext factory fixes its options the first time it is resolved, so this constructor must
+/// not take anything that reaches it (the context factory, the repository, the cache): they are resolved from the
+/// service provider once the migration can run.
+/// </remarks>
 internal sealed class MediaExceptionMigrationService : BackgroundService
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
@@ -28,7 +34,6 @@ internal sealed class MediaExceptionMigrationService : BackgroundService
     private readonly DatabaseProviderSelector providerSelector;
     private readonly IOptionsMonitor<ConnectionStrings> connectionStrings;
     private readonly IServiceProvider serviceProvider;
-    private readonly IMediaExceptionCache mediaExceptionCache;
     private readonly PageSpeedOptimizerSettings settings;
     private readonly TimeProvider timeProvider;
     private readonly ILogger<MediaExceptionMigrationService> logger;
@@ -40,8 +45,10 @@ internal sealed class MediaExceptionMigrationService : BackgroundService
     /// <param name="persistenceState">The persistence state this service sets.</param>
     /// <param name="providerSelector">The database provider selector.</param>
     /// <param name="connectionStrings">Umbraco's connection strings, read once Umbraco runs.</param>
-    /// <param name="serviceProvider">The service provider; the context factory is resolved from it after a provider matched.</param>
-    /// <param name="mediaExceptionCache">The media exception cache, rebuilt after a successful migration.</param>
+    /// <param name="serviceProvider">
+    /// The service provider; the context factory is resolved from it after a provider matched, and the media exception
+    /// cache after a successful migration.
+    /// </param>
     /// <param name="settings">The page speed optimizer settings.</param>
     /// <param name="timeProvider">The time provider.</param>
     /// <param name="logger">The logger.</param>
@@ -51,7 +58,6 @@ internal sealed class MediaExceptionMigrationService : BackgroundService
         DatabaseProviderSelector providerSelector,
         IOptionsMonitor<ConnectionStrings> connectionStrings,
         IServiceProvider serviceProvider,
-        IMediaExceptionCache mediaExceptionCache,
         IOptions<PageSpeedOptimizerSettings> settings,
         TimeProvider timeProvider,
         ILogger<MediaExceptionMigrationService> logger)
@@ -61,7 +67,6 @@ internal sealed class MediaExceptionMigrationService : BackgroundService
         this.providerSelector = providerSelector;
         this.connectionStrings = connectionStrings;
         this.serviceProvider = serviceProvider;
-        this.mediaExceptionCache = mediaExceptionCache;
         this.settings = settings.Value;
         this.timeProvider = timeProvider;
         this.logger = logger;
@@ -142,7 +147,7 @@ internal sealed class MediaExceptionMigrationService : BackgroundService
     {
         try
         {
-            await this.mediaExceptionCache.RebuildAsync();
+            await this.serviceProvider.GetRequiredService<IMediaExceptionCache>().RebuildAsync();
         }
         catch (Exception ex)
         {
