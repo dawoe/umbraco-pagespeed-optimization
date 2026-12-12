@@ -69,7 +69,13 @@ internal sealed class MediaExceptionCache : IMediaExceptionCache
         // the migration service rebuilds the cache from the database right after it sets the persistence available.
         if (this.persistenceState.Status != PersistenceStatus.Available)
         {
-            this.Store(map);
+            // Re-check right before storing: the migration service may have set the persistence available and stored the
+            // full map in the meantime, which an empty map must not overwrite.
+            if (this.persistenceState.Status != PersistenceStatus.Available)
+            {
+                this.Store(map);
+            }
+
             return;
         }
 

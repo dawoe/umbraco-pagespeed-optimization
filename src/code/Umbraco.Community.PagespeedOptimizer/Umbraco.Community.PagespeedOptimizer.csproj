@@ -17,6 +17,8 @@
   <PropertyGroup>
     <PackageTags>umbraco, umbraco-marketplace</PackageTags>
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);BundlePersistenceAssemblies</TargetsForTfmSpecificContentInPackage>
+    <!-- BundlePersistenceAssemblies depends on ResolveReferences, which builds project references; under NoBuild (as with dotnet pack and the no-build switch) the .NET 10 SDK fails that with NETSDK1085. -->
+    <BuildProjectReferences Condition="'$(NoBuild)' == 'true'">false</BuildProjectReferences>
   </PropertyGroup>
 
   <ItemGroup>

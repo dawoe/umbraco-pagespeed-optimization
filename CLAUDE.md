@@ -51,7 +51,8 @@ pwsh scripts/check-pending-model-changes.ps1
 # Add an EF migration to BOTH provider projects (no running site or database needed)
 pwsh scripts/add-migration.ps1 -Name <Name>
 
-# Pack NuGet, then check the four packages (what CI does)
+# Pack NuGet, then check the four packages (what CI does). The main csproj sets BuildProjectReferences=false under --no-build,
+# because its bundling target would otherwise trigger a build and fail with NETSDK1085 on .NET SDK 10.
 dotnet pack -c Release --no-restore --no-build --output artifacts/nuget src/
 pwsh .github/scripts/check-package.ps1 -PackageDirectory artifacts/nuget
 ```
@@ -89,8 +90,8 @@ StyleCop.Analyzers is enforced with warnings-as-errors. Key rules from `src/styl
 - **`InfrastructureComposer`** is the Umbraco composer that wires up all three features via `IUmbracoBuilder` extensions in `UmbracoBuilderExtensions.cs`.
 - **`WebApplicationExtensions`** exposes the `UsePageSpeedOptimizer()` extension called in `Program.cs` of the consuming site.
 - **`StaticFileOptionsConfiguration`** configures cache headers on static files via `IPostConfigureOptions<StaticFileOptions>`.
-- **`OptimizedImageUrlGenerator`** wraps Umbraco's `IImageUrlGenerator` to inject quality/format parameters (decorator pattern). Before falling back to global `ImageOptimizationSettings`, it consults `IMediaExceptionCache` for a per-media quality/WebP override; the cache is isolated-cache-backed and only ever rebuilt asynchronously (via `MediaExceptionCacheRefresher` plus startup/refresh notification handlers), never inline on the `GetImageUrl()` hot path.
-- **Media exception persistence** (EF Core, `PageSpeedOptimizerDbContext`, table `PageSpeedOptimizer_MediaExceptions`). All of this is `internal`; there are no custom providers.
+- **`OptimizedImageUrlGenerator`** wraps Umbraco's `IImageUrlGenerator` to inject quality/format parameters (decorator pattern). Before falling back to global `ImageOptimizationSettings`, it consults `IMediaExceptionCache` for a per-media quality/WebP override; the cache is isolated-cache-backed and only ever rebuilt asynchronously (by `MediaExceptionMigrationService` after a successful migration, and on distributed-cache refresh via `MediaExceptionCacheRefresher`), never inline on the `GetImageUrl()` hot path.
+- **Media exception persistence** (EF Core, `PageSpeedOptimizerDbContext`, table `PageSpeedOptimizer_MediaExceptions`). All of this is `internal` except `MediaExceptionStorageUnavailableException` (Core, public); there are no custom providers.
   - `IPageSpeedOptimizerDatabaseProvider` (Infrastructure) is implemented once per database in `.Persistence.Sqlite` / `.Persistence.SqlServer` (each with its own composer, design-time factory and `Migrations/`). `DatabaseProviderSelector` picks the provider whose `ProviderName` matches Umbraco's `ConnectionStrings.ProviderName` (`Microsoft.Data.Sqlite` / `Microsoft.Data.SqlClient`); with no match the DbContext options stay unconfigured.
   - `MediaExceptionMigrationService` is a `BackgroundService`: it waits for `RuntimeLevel.Run`, runs `Database.MigrateAsync()` once, then sets `PersistenceState` to `Available` (or `Unavailable` on no provider / migration failure; neither stops the site). `Pending` is the initial state.
   - `MediaExceptionCache.RebuildAsync` only stores an empty map unless persistence is `Available`; the migration service rebuilds the cache after a successful migration. While unavailable, `OptimizedImageUrlGenerator` falls back to the global `ImageOptimizationSettings`, and the media exception management API endpoints that touch the database answer 503 (`MediaExceptionStorageUnavailableException` mapped to a ProblemDetails response); `GetDefaultValues` is unaffected.
