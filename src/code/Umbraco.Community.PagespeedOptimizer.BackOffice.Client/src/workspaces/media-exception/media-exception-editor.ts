@@ -33,6 +33,7 @@ export class MediaExceptionEditor {
   #storedId: string | undefined;
   #listeners = new Set<() => void>();
   #loadToken = 0;
+  #queue: Promise<void> = Promise.resolve();
 
   constructor(api: MediaExceptionApi) {
     this.#api = api;
@@ -91,9 +92,8 @@ export class MediaExceptionEditor {
       this.#status = "ready";
     } catch (error) {
       if (token !== this.#loadToken) return;
-      if (error instanceof MediaExceptionUnavailableError) {
-        this.#status = "unavailable";
-      } else {
+      this.#status = "unavailable";
+      if (!(error instanceof MediaExceptionUnavailableError)) {
         throw error;
       }
     } finally {
@@ -102,6 +102,7 @@ export class MediaExceptionEditor {
   }
 
   setValues(patch: Partial<OverrideValues>): void {
+    if (this.#status !== "ready") return;
     let base = this.#values;
     // Turning the override on with nothing stored starts from the defaults (the patch still wins).
     if (patch.override === true && !base.override && !this.#storedId) {
@@ -112,10 +113,26 @@ export class MediaExceptionEditor {
     this.#notify();
   }
 
-  async save(mediaKey: string): Promise<void> {
+  /** Saves are serialized: a save called while another runs waits, then saves again only if still dirty. */
+  save(mediaKey: string): Promise<void> {
+    if (this.#status !== "ready") {
+      return Promise.reject(new Error("Cannot save: the editor is not ready."));
+    }
+    if (!mediaKey) {
+      return Promise.reject(new Error("Cannot save: a media key is required."));
+    }
+
+    const run = this.#queue.then(() => this.#save(mediaKey));
+    this.#queue = run.catch(() => undefined);
+    return run;
+  }
+
+  async #save(mediaKey: string): Promise<void> {
     if (!this.isDirty) return;
 
-    const { override, quality, forceWebp } = this.#values;
+    // Snapshot what is sent: edits made while the request is in flight must stay dirty.
+    const sent = { ...this.#values };
+    const { override, quality, forceWebp } = sent;
     if (override) {
       const saved = this.#storedId
         ? await this.#api.update(this.#storedId, { quality, forceWebp })
@@ -126,7 +143,7 @@ export class MediaExceptionEditor {
       this.#storedId = undefined;
     }
 
-    this.#loaded = { ...this.#values };
+    this.#loaded = sent;
     this.#notify();
   }
 

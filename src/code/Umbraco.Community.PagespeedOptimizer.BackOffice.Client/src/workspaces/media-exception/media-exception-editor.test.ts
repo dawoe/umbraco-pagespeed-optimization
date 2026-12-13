@@ -100,11 +100,12 @@ describe("MediaExceptionEditor", () => {
     expect(editor2.status).toBe("unavailable");
   });
 
-  it("load_Other_Errors_Propagate", async () => {
+  it("load_Other_Error_Sets_Unavailable_And_Rethrows", async () => {
     const api = createApi();
     api.getDefaults.mockRejectedValueOnce(new Error("boom"));
     const editor = new MediaExceptionEditor(api);
     await expect(editor.load("key-1", false)).rejects.toThrow("boom");
+    expect(editor.status).toBe("unavailable");
   });
 
   it("load_Stale_Result_Does_Not_Overwrite_Newer", async () => {
@@ -223,5 +224,64 @@ describe("MediaExceptionEditor", () => {
     const count = listener.mock.calls.length;
     editor.setValues({ quality: 1 });
     expect(listener.mock.calls.length).toBe(count);
+  });
+
+  it("save_Edit_During_Inflight_Save_Stays_Dirty", async () => {
+    const { editor, api } = await loaded();
+    let release!: (value: StoredOverride) => void;
+    api.update.mockImplementationOnce(() => new Promise<StoredOverride>((resolve) => (release = resolve)));
+    editor.setValues({ quality: 40 });
+    const saving = editor.save("key-1");
+    await vi.waitFor(() => expect(api.update).toHaveBeenCalled());
+    editor.setValues({ quality: 30 });
+    release({ id: "id-1", quality: 40, forceWebp: true });
+    await saving;
+    expect(editor.isDirty).toBe(true);
+    expect(editor.values.quality).toBe(30);
+    await editor.save("key-1");
+    expect(api.update).toHaveBeenLastCalledWith("id-1", { quality: 30, forceWebp: true });
+    expect(editor.isDirty).toBe(false);
+  });
+
+  it("save_Overlapping_Calls_Do_Not_Double_Create", async () => {
+    const { editor, api } = await loaded(createApi());
+    let release!: (value: StoredOverride) => void;
+    api.create.mockImplementationOnce(() => new Promise<StoredOverride>((resolve) => (release = resolve)));
+    editor.setValues({ override: true, quality: 50 });
+    const first = editor.save("key-1");
+    const second = editor.save("key-1");
+    await vi.waitFor(() => expect(api.create).toHaveBeenCalled());
+    release({ id: "new-id", quality: 50, forceWebp: false });
+    await Promise.all([first, second]);
+    expect(api.create).toHaveBeenCalledTimes(1);
+    expect(api.update).not.toHaveBeenCalled();
+  });
+
+  it("save_Throws_When_Not_Ready", async () => {
+    const api = createApi();
+    const editor = new MediaExceptionEditor(api);
+    const loading = editor.load("key-1", false);
+    await expect(editor.save("key-1")).rejects.toThrow();
+    await loading;
+
+    const failing = createApi();
+    failing.getDefaults.mockRejectedValueOnce(new MediaExceptionUnavailableError("503"));
+    const unavailable = new MediaExceptionEditor(failing);
+    await unavailable.load("key-1", false);
+    await expect(unavailable.save("key-1")).rejects.toThrow();
+  });
+
+  it("save_Throws_On_Empty_Media_Key", async () => {
+    const { editor } = await loaded(createApi());
+    editor.setValues({ override: true });
+    await expect(editor.save("")).rejects.toThrow();
+  });
+
+  it("setValues_Ignored_While_Loading", async () => {
+    const editor = new MediaExceptionEditor(createApi());
+    const loading = editor.load("key-1", false);
+    editor.setValues({ override: true, quality: 10 });
+    await loading;
+    expect(editor.values).toEqual({ override: false, quality: 85, forceWebp: false });
   });
 });
