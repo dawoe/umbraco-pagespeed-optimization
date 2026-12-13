@@ -54,8 +54,11 @@ export class MediaExceptionEditor {
   /**
    * Dirty means the current values differ from the loaded state. When the override is off in both,
    * quality/forceWebp are irrelevant (they are not stored), so off versus off is always clean.
+   * Only a 'ready' editor can be dirty: while loading or unavailable the values belong to no item on screen
+   * (and could not be saved anyway).
    */
   get isDirty(): boolean {
+    if (this.#status !== "ready") return false;
     const a = this.#values;
     const b = this.#loaded;
     if (a.override !== b.override) return true;

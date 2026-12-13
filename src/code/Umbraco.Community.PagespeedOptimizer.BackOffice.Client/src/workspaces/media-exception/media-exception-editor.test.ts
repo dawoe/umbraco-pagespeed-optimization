@@ -342,4 +342,30 @@ describe("MediaExceptionEditor", () => {
     expect(api.update).toHaveBeenCalledOnce();
     expect(editor.isDirty).toBe(true);
   });
+  it("isDirty_Is_False_After_A_Failed_Load_Of_Another_Item", async () => {
+    const api = createApi({ stored: { "key-1": existing } });
+    const editor = new MediaExceptionEditor(api);
+    await editor.load("key-1", false);
+    editor.setValues({ quality: 40 });
+    expect(editor.isDirty).toBe(true);
+
+    api.getByMediaKey.mockRejectedValueOnce(new MediaExceptionUnavailableError("503"));
+    await editor.load("key-2", false);
+
+    expect(editor.status).toBe("unavailable");
+    expect(editor.isDirty).toBe(false);
+  });
+
+  it("isDirty_Is_False_While_Loading_And_When_Marked_Unavailable", async () => {
+    const { editor } = await loaded();
+    editor.setValues({ quality: 40 });
+
+    const loading = editor.load("key-1", false);
+    expect(editor.isDirty).toBe(false);
+    await loading;
+
+    editor.setValues({ quality: 40 });
+    editor.markUnavailable();
+    expect(editor.isDirty).toBe(false);
+  });
 });
