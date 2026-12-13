@@ -77,7 +77,6 @@ public sealed class MediaExceptionPreviewManagementApiController : ManagementApi
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [ProducesResponseType(typeof(MediaExceptionPreviewResponseModel), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetPreview(Guid mediaKey, [FromQuery, Range(1, 100)] int quality, [FromQuery] bool forceWebp, [FromQuery] int? width)
     {
