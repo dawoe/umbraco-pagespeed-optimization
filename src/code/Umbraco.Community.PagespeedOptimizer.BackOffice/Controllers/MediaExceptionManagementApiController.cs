@@ -46,28 +46,36 @@ public sealed class MediaExceptionManagementApiController : ManagementApiControl
     /// </summary>
     /// <param name="request">The create request.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The created media exception with a 201 Created response, or 409 Conflict if an exception already exists for the given media key.</returns>
+    /// <returns>The created media exception with a 201 Created response, 409 Conflict if an exception already exists for the given media key, or 503 if the storage is unavailable.</returns>
     [HttpPost]
     [ProducesResponseType(typeof(MediaExceptionResponseModel), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> CreateMediaException([FromBody] CreateMediaExceptionRequestModel request, CancellationToken ct)
     {
-        var existing = await this.service.GetByMediaKeyAsync(request.MediaKey, ct);
-        if (existing is not null)
+        try
         {
-            return this.Conflict();
+            var existing = await this.service.GetByMediaKeyAsync(request.MediaKey, ct);
+            if (existing is not null)
+            {
+                return this.Conflict();
+            }
+
+            var entity = new MediaException
+            {
+                Id = Guid.NewGuid(),
+                MediaKey = request.MediaKey,
+                Quality = request.Quality,
+                ForceWebp = request.ForceWebp,
+            };
+
+            var created = await this.service.CreateAsync(entity, ct);
+            return this.Created($"/media-exception/{created.Id}", MapToResponseModel(created));
         }
-
-        var entity = new MediaException
+        catch (MediaExceptionStorageUnavailableException)
         {
-            Id = Guid.NewGuid(),
-            MediaKey = request.MediaKey,
-            Quality = request.Quality,
-            ForceWebp = request.ForceWebp,
-        };
-
-        var created = await this.service.CreateAsync(entity, ct);
-        return this.Created($"/media-exception/{created.Id}", MapToResponseModel(created));
+            return this.StorageUnavailable();
+        }
     }
 
     /// <summary>
@@ -80,19 +88,27 @@ public sealed class MediaExceptionManagementApiController : ManagementApiControl
     [HttpPut("{id:guid}")]
     [ProducesResponseType(typeof(MediaExceptionResponseModel), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> UpdateMediaException(Guid id, [FromBody] UpdateMediaExceptionRequestModel request, CancellationToken ct)
     {
-        var existing = await this.service.GetAsync(id, ct);
-        if (existing is null)
+        try
         {
-            return this.NotFound();
+            var existing = await this.service.GetAsync(id, ct);
+            if (existing is null)
+            {
+                return this.NotFound();
+            }
+
+            existing.Quality = request.Quality;
+            existing.ForceWebp = request.ForceWebp;
+
+            var updated = await this.service.UpdateAsync(existing, ct);
+            return this.Ok(MapToResponseModel(updated));
         }
-
-        existing.Quality = request.Quality;
-        existing.ForceWebp = request.ForceWebp;
-
-        var updated = await this.service.UpdateAsync(existing, ct);
-        return this.Ok(MapToResponseModel(updated));
+        catch (MediaExceptionStorageUnavailableException)
+        {
+            return this.StorageUnavailable();
+        }
     }
 
     /// <summary>
@@ -104,16 +120,24 @@ public sealed class MediaExceptionManagementApiController : ManagementApiControl
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> DeleteMediaException(Guid id, CancellationToken ct)
     {
-        var existing = await this.service.GetAsync(id, ct);
-        if (existing is null)
+        try
         {
-            return this.NotFound();
-        }
+            var existing = await this.service.GetAsync(id, ct);
+            if (existing is null)
+            {
+                return this.NotFound();
+            }
 
-        await this.service.DeleteAsync(id, ct);
-        return this.Ok();
+            await this.service.DeleteAsync(id, ct);
+            return this.Ok();
+        }
+        catch (MediaExceptionStorageUnavailableException)
+        {
+            return this.StorageUnavailable();
+        }
     }
 
     /// <summary>
@@ -125,10 +149,18 @@ public sealed class MediaExceptionManagementApiController : ManagementApiControl
     /// <remarks>Returns 200 with a null body rather than 404: most media items have no override, so this is the expected steady state rather than an error condition.</remarks>
     [HttpGet("by-media-key/{mediaKey:guid}")]
     [ProducesResponseType(typeof(MediaExceptionResponseModel), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> GetByMediaKey(Guid mediaKey, CancellationToken ct)
     {
-        var existing = await this.service.GetByMediaKeyAsync(mediaKey, ct);
-        return this.Ok(existing is null ? null : MapToResponseModel(existing));
+        try
+        {
+            var existing = await this.service.GetByMediaKeyAsync(mediaKey, ct);
+            return this.Ok(existing is null ? null : MapToResponseModel(existing));
+        }
+        catch (MediaExceptionStorageUnavailableException)
+        {
+            return this.StorageUnavailable();
+        }
     }
 
     /// <summary>
@@ -147,6 +179,18 @@ public sealed class MediaExceptionManagementApiController : ManagementApiControl
             Enabled = imageSettings.Enabled,
         });
     }
+
+    /// <summary>
+    /// Builds the 503 response returned while the media exceptions storage is unavailable.
+    /// </summary>
+    private ObjectResult StorageUnavailable() =>
+        this.StatusCode(
+            StatusCodes.Status503ServiceUnavailable,
+            new ProblemDetails
+            {
+                Title = "Media exceptions are unavailable",
+                Detail = "The Page Speed Optimizer could not prepare its database table. See the log for details.",
+            });
 
     /// <summary>
     /// Maps a <see cref="MediaException"/> entity to a <see cref="MediaExceptionResponseModel"/>.

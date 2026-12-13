@@ -19,6 +19,24 @@ jobs:
   build:
    
     runs-on: ubuntu-latest
+
+    # SQL Server for the media exception persistence integration tests. Test-only values, never real.
+    # Service env and options cannot read the workflow env context, so the password is a literal here.
+    services:
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: 'Y'
+          MSSQL_SA_PASSWORD: 'PsoTest-only1!'
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'PsoTest-only1!' -Q 'SELECT 1' -b -o /dev/null"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-start-period 20s
+          --health-retries 12
+
     
     steps:
       - uses: actions/checkout@v3
@@ -46,14 +64,26 @@ jobs:
       - name: Build
         run: dotnet build -c ${{ env.BUILD_CONFIG }} --no-restore
         working-directory: src/
+
+      # Fails when the SQLite and SQL Server migration sets do not cover the model (restores dotnet-ef itself).
+      - name: Check pending model changes
+        shell: pwsh
+        run: ./scripts/check-pending-model-changes.ps1
       
       - name: Test
         run: dotnet test -c ${{ env.BUILD_CONFIG }} --no-restore --no-build /p:CollectCoverage=true /p:CoverletOutputFormat=cobertura
         working-directory: src/
+        env:
+          PSO_SQLSERVER_CONNECTION: 'Server=localhost,1433;User Id=sa;Password=PsoTest-only1!;TrustServerCertificate=True'
+          PSO_REQUIRE_SQLSERVER: 'true'
                          
       - name: Pack
         run: dotnet pack -c ${{ env.BUILD_CONFIG }} --no-restore --no-build --output ${{ env.NuGetDirectory }} --version-suffix beta-${{github.run_number}}
         working-directory: src/
+
+      - name: Check package content
+        shell: pwsh
+        run: ./.github/scripts/check-package.ps1 -PackageDirectory "${{ env.NuGetDirectory }}"
         
       - name: Artifacts
         uses: actions/upload-artifact@v4

@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Umbraco.Cms.Tests.Integration" />
+    <!-- Umbraco.Cms.Tests.Integration depends on AutoFixture.NUnit3, which requires NUnit 3.x (as the Umbraco docs state). -->
+    <PackageReference Update="NUnit" VersionOverride="3.14.0" />
+    <!-- Umbraco.Cms.Tests.Integration requires Microsoft.NET.Test.Sdk >= 18.8.1; the other test projects keep the central version. -->
+    <PackageReference Update="Microsoft.NET.Test.Sdk" VersionOverride="18.8.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="appsettings.Tests.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!--
+    UmbracoTestServerTestBase uses WebApplicationFactory<UmbracoTestServerTestBase>, which requires a deps.json named
+    after the assembly of that type (Umbraco.Tests.Integration) next to the test assembly. The test project's own
+    deps.json describes the same dependency graph, so it is copied under that name.
+  -->
+  <Target Name="CopyDepsJsonForUmbracoTestServer" AfterTargets="Build">
+    <Copy SourceFiles="$(OutDir)$(AssemblyName).deps.json" DestinationFiles="$(OutDir)Umbraco.Tests.Integration.deps.json" SkipUnchangedFiles="true" />
+  </Target>
+
+  <ItemGroup>
+    <ProjectReference Include="../../code/Umbraco.Community.PagespeedOptimizer.Infrastructure/Umbraco.Community.PagespeedOptimizer.Infrastructure.csproj" />
+    <ProjectReference Include="../../code/Umbraco.Community.PagespeedOptimizer.BackOffice/Umbraco.Community.PagespeedOptimizer.BackOffice.csproj" />
+    <ProjectReference Include="../../code/Umbraco.Community.PagespeedOptimizer/Umbraco.Community.PagespeedOptimizer.csproj" />
+    <!-- The entry project references the providers with PrivateAssets=all, so they do not flow here by themselves. -->
+    <ProjectReference Include="../../code/Umbraco.Community.PagespeedOptimizer.Persistence.Sqlite/Umbraco.Community.PagespeedOptimizer.Persistence.Sqlite.csproj" />
+    <ProjectReference Include="../../code/Umbraco.Community.PagespeedOptimizer.Persistence.SqlServer/Umbraco.Community.PagespeedOptimizer.Persistence.SqlServer.csproj" />
+  </ItemGroup>
+
+</Project>

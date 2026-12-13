@@ -10,6 +10,7 @@
     <PackageVersion Include="Umbraco.Cms.Api.Management" Version="[18.1.1,19.0.0)" />
     <PackageVersion Include="Umbraco.Cms.Imaging.ImageSharp" Version="[18.1.1,19.0.0)" />
     <PackageVersion Include="Umbraco.Cms.Persistence.EFCore" Version="[18.1.1,19.0.0)" />
+    <PackageVersion Include="Umbraco.Cms.Tests.Integration" Version="[18.1.1,19.0.0)" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.6" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.6" />
   </ItemGroup>
@@ -26,5 +27,6 @@
     <PackageVersion Include="coverlet.collector" Version="6.0.4" />
     <PackageVersion Include="coverlet.msbuild" Version="6.0.4" />
     <PackageVersion Include="Moq" Version="4.20.72" />
+    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.1" />
   </ItemGroup>
 </Project>

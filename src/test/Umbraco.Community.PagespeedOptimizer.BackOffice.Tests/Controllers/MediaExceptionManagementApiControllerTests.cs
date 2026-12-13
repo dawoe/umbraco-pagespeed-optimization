@@ -226,4 +226,50 @@ internal sealed class MediaExceptionManagementApiControllerTests
             Assert.That(response.Enabled, Is.True);
         });
     }
+
+    /// <summary>
+    /// Tests that every action backed by the service answers 503 with a problem details body while the storage is unavailable.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task Actions_Return_503_ProblemDetails_When_Storage_Unavailable()
+    {
+        var unavailable = new MediaExceptionStorageUnavailableException("unavailable");
+        this.serviceMock.Setup(s => s.GetByMediaKeyAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ThrowsAsync(unavailable);
+        this.serviceMock.Setup(s => s.GetAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ThrowsAsync(unavailable);
+
+        var results = new[]
+        {
+            await this.controller.CreateMediaException(new CreateMediaExceptionRequestModel { MediaKey = Guid.NewGuid(), Quality = 75, ForceWebp = false }, CancellationToken.None),
+            await this.controller.UpdateMediaException(Guid.NewGuid(), new UpdateMediaExceptionRequestModel { Quality = 75, ForceWebp = false }, CancellationToken.None),
+            await this.controller.DeleteMediaException(Guid.NewGuid(), CancellationToken.None),
+            await this.controller.GetByMediaKey(Guid.NewGuid(), CancellationToken.None),
+        };
+
+        foreach (var result in results)
+        {
+            var objectResult = result as ObjectResult;
+            Assert.That(objectResult, Is.Not.Null);
+            Assert.Multiple(() =>
+            {
+                Assert.That(objectResult!.StatusCode, Is.EqualTo(503));
+                Assert.That(objectResult.Value, Is.TypeOf<ProblemDetails>());
+                Assert.That(((ProblemDetails)objectResult.Value!).Title, Is.EqualTo("Media exceptions are unavailable"));
+            });
+        }
+    }
+
+    /// <summary>
+    /// Tests that the default values endpoint does not depend on the storage.
+    /// </summary>
+    [Test]
+    public void GetDefaultValues_Is_Unaffected_By_Unavailable_Storage()
+    {
+        this.serviceMock.Setup(s => s.GetByMediaKeyAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new MediaExceptionStorageUnavailableException());
+
+        var result = this.controller.GetDefaultValues();
+
+        Assert.That(result, Is.TypeOf<OkObjectResult>());
+    }
 }

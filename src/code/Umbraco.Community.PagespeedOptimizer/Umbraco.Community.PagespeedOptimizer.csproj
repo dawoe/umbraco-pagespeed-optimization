@@ -1,12 +1,58 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
-  <ItemGroup>
-    <ProjectReference Include="..\Umbraco.Community.PagespeedOptimizer.Infrastructure\Umbraco.Community.PagespeedOptimizer.Infrastructure.csproj" />
-    <ProjectReference Include="..\Umbraco.Community.PagespeedOptimizer.BackOffice\Umbraco.Community.PagespeedOptimizer.BackOffice.csproj" />
-  </ItemGroup>
+  <!--
+    Main NuGet package. Four packages are published (this one, Core, Infrastructure and BackOffice); the
+    Persistence.Sqlite and Persistence.SqlServer providers are IsPackable=false and are bundled into this package
+    instead of being published on their own:
+      * The persistence ProjectReferences use PrivateAssets=all, so the nuspec gets no dependency on a
+        ...Persistence.* package (which does not exist).
+      * BundlePersistenceAssemblies adds ONLY the two persistence assemblies (dll, xml docs) to lib/net10.0 of this
+        package. Core, Infrastructure and BackOffice are not bundled: they stay normal package dependencies.
+      * PinInfrastructureDependencyVersion makes the dependency on Infrastructure an exact [x.y.z] range: the
+        bundled persistence assemblies are compiled against Infrastructure internals (the DbContext through
+        InternalsVisibleTo, the composer they order against), so a newer Infrastructure package next to this one
+        could fail at composer scanning. The four packages are always released together.
+  -->
 
   <PropertyGroup>
     <PackageTags>umbraco, umbraco-marketplace</PackageTags>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);BundlePersistenceAssemblies</TargetsForTfmSpecificContentInPackage>
+    <!-- BundlePersistenceAssemblies depends on ResolveReferences, which builds project references; under NoBuild (as with dotnet pack and the no-build switch) the .NET 10 SDK fails that with NETSDK1085. -->
+    <BuildProjectReferences Condition="'$(NoBuild)' == 'true'">false</BuildProjectReferences>
   </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Umbraco.Community.PagespeedOptimizer.Infrastructure\Umbraco.Community.PagespeedOptimizer.Infrastructure.csproj" />
+    <ProjectReference Include="..\Umbraco.Community.PagespeedOptimizer.BackOffice\Umbraco.Community.PagespeedOptimizer.BackOffice.csproj" />
+    <ProjectReference Include="..\Umbraco.Community.PagespeedOptimizer.Persistence.Sqlite\Umbraco.Community.PagespeedOptimizer.Persistence.Sqlite.csproj" PrivateAssets="all" />
+    <ProjectReference Include="..\Umbraco.Community.PagespeedOptimizer.Persistence.SqlServer\Umbraco.Community.PagespeedOptimizer.Persistence.SqlServer.csproj" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!--
+    Modelled on the Page Not Found Tracker's BundleReferencedProjectAssemblies, but restricted to the two
+    persistence projects: @(ReferencePath) is filtered on the file name of the project it was built from.
+  -->
+  <Target Name="BundlePersistenceAssemblies" DependsOnTargets="ResolveReferences">
+    <ItemGroup>
+      <_PersistenceProjectAssembly Include="@(ReferencePath)" Condition="'%(ReferencePath.MSBuildSourceProjectFile)' != '' And ($([System.IO.Path]::GetFileName('%(ReferencePath.MSBuildSourceProjectFile)')) == 'Umbraco.Community.PagespeedOptimizer.Persistence.Sqlite.csproj' Or $([System.IO.Path]::GetFileName('%(ReferencePath.MSBuildSourceProjectFile)')) == 'Umbraco.Community.PagespeedOptimizer.Persistence.SqlServer.csproj')" />
+      <_BundledPersistenceFile Include="@(_PersistenceProjectAssembly)" />
+      <_BundledPersistenceFile Include="@(_PersistenceProjectAssembly->'%(RootDir)%(Directory)%(Filename).xml')" Condition="Exists('%(RootDir)%(Directory)%(Filename).xml')" />
+      <TfmSpecificPackageFile Include="@(_BundledPersistenceFile)" PackagePath="lib/$(TargetFramework)/" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    NuGet's _GetProjectReferenceVersions (NuGet.Build.Tasks.Pack.targets) collects the version of every project
+    reference into _ProjectReferencesWithVersions (item = the referenced project's full path, metadata
+    ProjectVersion = its PackageVersion), and PackTask writes ProjectVersion as the dependency's version range.
+    A plain version means ">= x.y.z"; wrapping it in brackets makes the range exact.
+  -->
+  <Target Name="PinInfrastructureDependencyVersion" AfterTargets="_GetProjectReferenceVersions">
+    <ItemGroup>
+      <_ProjectReferencesWithVersions Condition="'%(Filename)%(Extension)' == 'Umbraco.Community.PagespeedOptimizer.Infrastructure.csproj'">
+        <ProjectVersion>[%(ProjectVersion)]</ProjectVersion>
+      </_ProjectReferencesWithVersions>
+    </ItemGroup>
+  </Target>
 
 </Project>
