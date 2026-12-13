@@ -37,6 +37,12 @@
               }
             }
           },
+          "401": {
+            "description": "The resource is protected and requires an authentication token"
+          },
+          "403": {
+            "description": "The authenticated user does not have access to this resource"
+          },
           "409": {
             "description": "Conflict"
           },
@@ -49,12 +55,6 @@
                 }
               }
             }
-          },
-          "401": {
-            "description": "The resource is protected and requires an authentication token"
-          },
-          "403": {
-            "description": "The authenticated user does not have access to this resource"
           }
         },
         "security": [
@@ -102,6 +102,12 @@
               }
             }
           },
+          "401": {
+            "description": "The resource is protected and requires an authentication token"
+          },
+          "403": {
+            "description": "The authenticated user does not have access to this resource"
+          },
           "404": {
             "description": "Not Found"
           },
@@ -114,12 +120,6 @@
                 }
               }
             }
-          },
-          "401": {
-            "description": "The resource is protected and requires an authentication token"
-          },
-          "403": {
-            "description": "The authenticated user does not have access to this resource"
           }
         },
         "security": [
@@ -148,6 +148,12 @@
           "200": {
             "description": "OK"
           },
+          "401": {
+            "description": "The resource is protected and requires an authentication token"
+          },
+          "403": {
+            "description": "The authenticated user does not have access to this resource"
+          },
           "404": {
             "description": "Not Found"
           },
@@ -160,12 +166,6 @@
                 }
               }
             }
-          },
-          "401": {
-            "description": "The resource is protected and requires an authentication token"
-          },
-          "403": {
-            "description": "The authenticated user does not have access to this resource"
           }
         },
         "security": [
@@ -203,6 +203,12 @@
               }
             }
           },
+          "401": {
+            "description": "The resource is protected and requires an authentication token"
+          },
+          "403": {
+            "description": "The authenticated user does not have access to this resource"
+          },
           "503": {
             "description": "Service Unavailable",
             "content": {
@@ -212,12 +218,6 @@
                 }
               }
             }
-          },
-          "401": {
-            "description": "The resource is protected and requires an authentication token"
-          },
-          "403": {
-            "description": "The authenticated user does not have access to this resource"
           }
         },
         "security": [
@@ -329,14 +329,14 @@
               }
             }
           },
-          "404": {
-            "description": "Not Found"
-          },
           "401": {
             "description": "The resource is protected and requires an authentication token"
           },
           "403": {
             "description": "The authenticated user does not have access to this resource"
+          },
+          "404": {
+            "description": "Not Found"
           }
         },
         "security": [

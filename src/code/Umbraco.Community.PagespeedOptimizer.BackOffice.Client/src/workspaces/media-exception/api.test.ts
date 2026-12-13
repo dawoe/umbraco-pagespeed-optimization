@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { json, noContent, problem, STORAGE_UNAVAILABLE_BODY } from "./api.test-utils";
+import { empty, json, noContent, problem, STORAGE_UNAVAILABLE_BODY } from "./api.test-utils";
 import { MediaExceptionUnavailableError } from "./media-exception-editor";
 
 const fake = vi.hoisted(() => ({
@@ -68,6 +68,20 @@ describe("createMediaExceptionApi", () => {
     fake.respond = () => problem(STORAGE_UNAVAILABLE_BODY, 503);
 
     await expect(api.getByMediaKey("m")).rejects.toBeInstanceOf(MediaExceptionUnavailableError);
+  });
+
+  it("getByMediaKey_403_Rejects_And_Is_Not_Treated_As_No_Override", async () => {
+    fake.respond = () => empty(403);
+
+    const result = api.getByMediaKey("m");
+    await expect(result).rejects.toThrow(/HTTP 403/);
+    await expect(result).rejects.not.toBeInstanceOf(MediaExceptionUnavailableError);
+  });
+
+  it("create_403_Rejects", async () => {
+    fake.respond = () => empty(403);
+
+    await expect(api.create("m", { quality: 70, forceWebp: false })).rejects.toThrow(/HTTP 403/);
   });
 
   it("create_Posts_And_Maps_The_Response", async () => {
