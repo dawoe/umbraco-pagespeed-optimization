@@ -42,6 +42,9 @@ dotnet build -c Release --no-restore src/
 # Test with coverage
 dotnet test -c Release --no-restore --no-build /p:CollectCoverage=true /p:CoverletOutputFormat=cobertura src/
 
+# Client unit tests (vitest), in src/code/Umbraco.Community.PagespeedOptimizer.BackOffice.Client/
+npm test
+
 # Run a single test project
 dotnet test src/test/Umbraco.Community.PagespeedOptimizer.Infrastructure.Tests/
 
@@ -97,7 +100,10 @@ StyleCop.Analyzers is enforced with warnings-as-errors. Key rules from `src/styl
   - **Never change or re-ID `20260630132738_InitialCreate`** (in either provider project): existing installs have it recorded in `__EFMigrationsHistory`. New schema changes get new migrations via `scripts/add-migration.ps1`; CI runs `check-pending-model-changes.ps1`.
 - All features are independently toggled and configured via `appsettings.json` under the `Umbraco:Community:PageSpeedOptimizer` key.
 - **`BackOffice` project** is a Razor class library (`Microsoft.NET.Sdk.Razor`) that will host back-office UI for managing the optimizer settings from within the Umbraco admin panel.
-- **Media Exception Workspace View** — `pagespeedoptimizer.workspaceView.mediaException` (in `Umbraco.Community.PagespeedOptimizer.BackOffice.Client/src/workspaces/media-exception/`) shows an "Override image optimizations" toggle, quality slider, and Force WebP toggle on Media items of type "Image", backed by `MediaExceptionManagementApiController`. It is gated by three workspace conditions: `Umb.Workspace.Media`, the built-in `Umb.Condition.WorkspaceContentTypeAlias` (matching `Image`), and a custom `pagespeedoptimizer.condition.imageOptimizationEnabled` condition (in `src/conditions/image-optimization-enabled/`) that calls the `GetDefaultValues` endpoint to check `ImageOptimizationSettings.Enabled`. The view has its own Save button — Umbraco's workspace/save pipeline has no extension point for a `workspaceView` to hook into a host workspace's native save.
+- **Media Exception Workspace View** — `pagespeedoptimizer.workspaceView.mediaException` (in `Umbraco.Community.PagespeedOptimizer.BackOffice.Client/src/workspaces/media-exception/`) shows an "Override image optimizations" toggle, quality slider, and Force WebP toggle on Media items of type "Image", backed by `MediaExceptionManagementApiController`. It is gated by three workspace conditions: `Umb.Workspace.Media`, the built-in `Umb.Condition.WorkspaceContentTypeAlias` (matching `Image`), and a custom `pagespeedoptimizer.condition.imageOptimizationEnabled` condition (in `src/conditions/image-optimization-enabled/`) that calls the `GetDefaultValues` endpoint to check `ImageOptimizationSettings.Enabled`.
+  - **Save hook.** A `workspaceContext` extension (`PAGESPEED_MEDIA_EXCEPTION_CONTEXT`, same three conditions as the view) consumes `UMB_MEDIA_WORKSPACE_CONTEXT` and holds the override state (`MediaExceptionEditor`), so values survive tab switches. `installSaveHook` (`save-hook.ts`) replaces `performCreateOrUpdate` on the media workspace instance (our save runs right after the media item saves; a failure fails the save) and `getHasUnpersistedChanges` (so Umbraco's discard prompt includes the override). Neither is an official extension point.
+  - **Fallback.** If those members are missing, or the tripwire (wrapping `requestSubmit`) sees a save that skipped our hook, the tab falls back to its own Save button and shows the error message. The fallback Save is disabled for a new item ("Save the media item first.").
+  - **Preview.** `preview.element.ts` calls `GET /media-exception/preview/{mediaKey}` (`MediaExceptionPreviewManagementApiController`), which builds both URLs server-side with `IImageUrlGenerator` so HMAC-signed URLs work. It never upscales. The client shows both images with their sizes, taken from the downloaded blob.
 
 ## Packaging
 
@@ -119,6 +125,10 @@ The main package `Umbraco.Community.PagespeedOptimizer` bundles the two persiste
 `version` field and a `?v=` cache-buster on the `entry-point.js` reference. It is copied into the nupkg as a
 static web asset and is **not** driven by MSBuild versioning, so it must be bumped by hand on every release,
 alongside `AssemblyVersion` / `VersionPrefix` / `InformationalVersion` in `src/Directory.Build.props`.
+
+## Upgrading Umbraco
+
+The media exception save hook relies on members of the media workspace that are not official extension points. On every Umbraco upgrade, re-check that the media workspace still exposes `performCreateOrUpdate` and `getHasUnpersistedChanges` and that `_handleSave` calls `this.performCreateOrUpdate` (in Umbraco 18.3: `content-detail-workspace-base.ts`), then run the manual save scenarios.
 
 ## Branch Strategy
 

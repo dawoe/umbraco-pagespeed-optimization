@@ -47,6 +47,10 @@ jobs:
         run:  npm ci
         working-directory: src/code/Umbraco.Community.PagespeedOptimizer.BackOffice.Client
         
+      - name: NPM test
+        run:  npm test
+        working-directory: src/code/Umbraco.Community.PagespeedOptimizer.BackOffice.Client
+
       - name: NPM build
         run:  npm run build
         working-directory: src/code/Umbraco.Community.PagespeedOptimizer.BackOffice.Client            
