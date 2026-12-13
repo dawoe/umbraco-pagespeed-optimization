@@ -73,4 +73,83 @@ describe("createLoadTrigger", () => {
 
     expect(load).toHaveBeenCalledOnce();
   });
+  // Umbraco 18.3's #create calls setUnique(serverKey) while isNew is still true; only afterwards does isNew flip.
+  it("re_Key_During_Create_Does_Not_Reload", () => {
+    const load = vi.fn();
+    const trigger = createLoadTrigger(load);
+
+    trigger.setIsNew(true);
+    trigger.setUnique("scaffold-key");
+    trigger.setUnique("server-key");
+    trigger.setIsNew(false);
+
+    expect(load).toHaveBeenCalledExactlyOnceWith("scaffold-key", true);
+  });
+
+  it("load_After_Re_Key_Reloads_When_IsNew_Passes_Through_Undefined", () => {
+    const load = vi.fn();
+    const trigger = createLoadTrigger(load);
+
+    trigger.setIsNew(true);
+    trigger.setUnique("scaffold-key");
+    trigger.setUnique("server-key");
+    trigger.setIsNew(false);
+    // A real load(): resetState() sets isNew to undefined, then isNew false, then the unique.
+    trigger.setIsNew(undefined);
+    trigger.setIsNew(false);
+    trigger.setUnique("other-key");
+
+    expect(load.mock.calls).toEqual([
+      ["scaffold-key", true],
+      ["other-key", false],
+    ]);
+  });
+
+  it("new_Scaffold_After_A_Scaffold_Reloads", () => {
+    const load = vi.fn();
+    const trigger = createLoadTrigger(load);
+
+    trigger.setIsNew(true);
+    trigger.setUnique("scaffold-1");
+    // createScaffold(): resetState() sets isNew to undefined, then isNew true, then the new unique.
+    trigger.setIsNew(undefined);
+    trigger.setIsNew(true);
+    trigger.setUnique("scaffold-2");
+
+    expect(load.mock.calls).toEqual([
+      ["scaffold-1", true],
+      ["scaffold-2", true],
+    ]);
+  });
+
+  it("scaffold_After_An_Existing_Item_Loads_The_Scaffold", () => {
+    const load = vi.fn();
+    const trigger = createLoadTrigger(load);
+
+    trigger.setIsNew(false);
+    trigger.setUnique("existing-key");
+    trigger.setIsNew(undefined);
+    trigger.setIsNew(true);
+    trigger.setUnique("scaffold-key");
+
+    expect(load.mock.calls).toEqual([
+      ["existing-key", false],
+      ["scaffold-key", true],
+    ]);
+  });
+
+  it("unique_Change_After_Create_Finished_Reloads", () => {
+    const load = vi.fn();
+    const trigger = createLoadTrigger(load);
+
+    trigger.setIsNew(true);
+    trigger.setUnique("key");
+    trigger.setIsNew(false);
+    trigger.setUnique("other-key");
+
+    expect(load.mock.calls).toEqual([
+      ["key", true],
+      ["other-key", false],
+    ]);
+  });
 });

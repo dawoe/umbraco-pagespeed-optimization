@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { createLoadTrigger } from "./load-trigger";
+import { MediaExceptionEditor, type StoredOverride } from "./media-exception-editor";
 import { installSaveHook, type SaveHookCallbacks, type SaveHookHost } from "./save-hook";
 
 interface FakeHost extends SaveHookHost {
@@ -460,5 +462,53 @@ describe("installSaveHook", () => {
 
     expect(Object.hasOwn(host, "performCreateOrUpdate")).toBe(false);
     expect(Object.hasOwn(host, "getHasUnpersistedChanges")).toBe(false);
+  });
+});
+
+describe("installSaveHook with the load trigger and a real editor", () => {
+  it("override_Survives_A_Re_Key_During_Create_And_Is_Saved_Under_The_New_Key", async () => {
+    const api = {
+      getDefaults: vi.fn(async () => ({ quality: 85, forceWebp: false })),
+      getByMediaKey: vi.fn(async (): Promise<StoredOverride | undefined> => undefined),
+      create: vi.fn(async (_mediaKey: string, values: { quality: number; forceWebp: boolean }) => ({
+        id: "id-1",
+        ...values,
+      })),
+      update: vi.fn(async (id: string, values: { quality: number; forceWebp: boolean }) => ({ id, ...values })),
+      remove: vi.fn(async () => undefined),
+    };
+    const editor = new MediaExceptionEditor(api);
+    const loads: Promise<void>[] = [];
+    const trigger = createLoadTrigger((unique, isNew) => {
+      loads.push(editor.load(unique, isNew));
+    });
+    let unique = "scaffold-key";
+    // Mirrors Umbraco 18.3's performCreateOrUpdate -> #create: the server assigns another key, setUnique()
+    // runs while isNew is still true, and only after the persisted data is applied does isNew flip to false.
+    const host: SaveHookHost = {
+      performCreateOrUpdate: async () => {
+        await Promise.resolve();
+        unique = "server-key";
+        trigger.setUnique(unique);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        trigger.setIsNew(false);
+      },
+      getHasUnpersistedChanges: () => false,
+      getUnique: () => unique,
+    };
+    trigger.setIsNew(true);
+    trigger.setUnique(unique);
+    await Promise.all(loads);
+    editor.setValues({ override: true, quality: 40 });
+    const callbacks = createCallbacks();
+
+    installSaveHook(host, editor, callbacks);
+    await host.performCreateOrUpdate!();
+    await Promise.all(loads);
+
+    expect(callbacks.onSaveFailed).not.toHaveBeenCalled();
+    expect(api.create).toHaveBeenCalledExactlyOnceWith("server-key", { quality: 40, forceWebp: false });
+    expect(editor.values).toEqual({ override: true, quality: 40, forceWebp: false });
+    expect(editor.isDirty).toBe(false);
   });
 });
