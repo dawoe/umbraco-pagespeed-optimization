@@ -10,6 +10,7 @@ import type { UUIToggleElement, UUISliderEvent } from "@umbraco-cms/backoffice/e
 import { UmbElementMixin } from "@umbraco-cms/backoffice/element-api";
 import { PAGESPEED_MEDIA_EXCEPTION_CONTEXT, type PagespeedMediaExceptionWorkspaceContext } from "./context";
 import type { EditorStatus, OverrideValues } from "./media-exception-editor";
+import "./preview.element";
 
 /** The tab: reads and writes the workspace context's editor; the media item's own Save saves it. */
 @customElement("media-exception-workspace-view")
@@ -187,7 +188,16 @@ export class MediaExceptionWorkspaceView extends UmbElementMixin(LitElement) {
         </div>
       </uui-box>
 
-      <!-- TASK 6: the preview section (shown while the override is on) goes here, under the controls. -->
+      ${values.override && this._status === "ready"
+        ? html`
+            <pagespeed-media-exception-preview
+              .mediaKey=${this.#context?.mediaKey}
+              ?isNew=${this._isNew}
+              .quality=${values.quality}
+              ?forceWebp=${values.forceWebp}
+            ></pagespeed-media-exception-preview>
+          `
+        : nothing}
     `;
   }
 }
