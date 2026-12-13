@@ -24,7 +24,4 @@
     <Project Path="test/Umbraco.Community.PagespeedOptimizer.BackOffice.Tests/Umbraco.Community.PagespeedOptimizer.BackOffice.Tests.csproj" />
     <Project Path="test/Umbraco.Community.PagespeedOptimizer.Integration.Tests/Umbraco.Community.PagespeedOptimizer.Integration.Tests.csproj" />
   </Folder>
-  <Folder Name="/test-sites/">
-    <Project Path="../test-sites/Website-V18/Website-V18.csproj" />
-  </Folder>
 </Solution>
