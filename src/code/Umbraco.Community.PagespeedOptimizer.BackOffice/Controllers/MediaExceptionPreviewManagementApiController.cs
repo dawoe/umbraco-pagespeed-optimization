@@ -68,6 +68,7 @@ public sealed class MediaExceptionPreviewManagementApiController : ManagementApi
     [HttpGet("preview/{mediaKey:guid}")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [ProducesResponseType(typeof(MediaExceptionPreviewResponseModel), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult GetPreview(Guid mediaKey, [FromQuery, Range(1, 100)] int quality, [FromQuery] bool forceWebp, [FromQuery] int? width)
     {
@@ -87,6 +88,18 @@ public sealed class MediaExceptionPreviewManagementApiController : ManagementApi
 
         var imageSettings = this.settings.Value.ImageOptimization;
         var previewWidth = Math.Clamp(width ?? DefaultWidth, 1, MaxWidth);
+
+        // ImageCropMode.Max still enlarges small sources, so never ask for more than the stored width.
+        if (int.TryParse(
+                media.GetValue(Umbraco.Cms.Core.Constants.Conventions.Media.Width)?.ToString(),
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out var mediaWidth)
+            && mediaWidth > 0)
+        {
+            previewWidth = Math.Min(previewWidth, mediaWidth);
+        }
+
         var cacheBuster = media.UpdateDate.Ticks.ToString(CultureInfo.InvariantCulture);
 
         string BuildUrl(int urlQuality, bool webp) =>

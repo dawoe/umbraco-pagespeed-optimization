@@ -153,6 +153,43 @@ internal sealed class MediaExceptionPreviewManagementApiControllerTests
         Assert.That(this.CreateController().GetPreview(this.mediaKey, 40, false, null), Is.InstanceOf<NotFoundResult>());
     }
 
+    /// <summary>
+    /// Tests that the width is clamped to the stored media width so the preview is never upscaled.
+    /// </summary>
+    [Test]
+    public void GetPreview_Does_Not_Upscale_Beyond_Media_Width()
+    {
+        this.SetMedia("/media/abc/photo.jpg", "400");
+
+        this.CreateController().GetPreview(this.mediaKey, 40, false, null);
+
+        Assert.That(this.received.Select(o => o.Width), Is.All.EqualTo(400));
+    }
+
+    /// <summary>
+    /// Tests that the requested width is kept when the media width is unknown.
+    /// </summary>
+    [Test]
+    public void GetPreview_Uses_Requested_Width_When_Media_Width_Unknown()
+    {
+        this.SetMedia("/media/abc/photo.jpg", "not-a-number");
+
+        this.CreateController().GetPreview(this.mediaKey, 40, false, 800);
+
+        Assert.That(this.received.Select(o => o.Width), Is.All.EqualTo(800));
+    }
+
+    /// <summary>
+    /// Tests 404 for an unsupported file type regardless of extension casing.
+    /// </summary>
+    [Test]
+    public void GetPreview_Returns_404_When_File_Type_Not_Supported_Uppercase()
+    {
+        this.SetMedia("/media/abc/logo.SVG");
+
+        Assert.That(this.CreateController().GetPreview(this.mediaKey, 40, false, null), Is.InstanceOf<NotFoundResult>());
+    }
+
     private MediaExceptionPreviewManagementApiController CreateController()
     {
         var stubGenerator = new Mock<IMediaUrlGenerator>();
@@ -172,7 +209,7 @@ internal sealed class MediaExceptionPreviewManagementApiControllerTests
             Options.Create(this.settings));
     }
 
-    private void SetMedia(string? filePath)
+    private void SetMedia(string? filePath, string? width = null)
     {
         var propertyType = new Mock<IPropertyType>();
         propertyType.Setup(t => t.PropertyEditorAlias).Returns("Umbraco.ImageCropper");
@@ -187,6 +224,7 @@ internal sealed class MediaExceptionPreviewManagementApiControllerTests
 
         var media = new Mock<IMedia>();
         media.Setup(m => m.Properties).Returns(properties.Object);
+        media.Setup(m => m.GetValue(Umbraco.Cms.Core.Constants.Conventions.Media.Width, It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<bool>())).Returns(width);
         media.Setup(m => m.UpdateDate).Returns(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
 
         this.mediaServiceMock.Setup(s => s.GetById(this.mediaKey)).Returns(media.Object);
