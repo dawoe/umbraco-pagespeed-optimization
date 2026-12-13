@@ -1,5 +1,6 @@
 // Copyright (c) Dave Woestenborghs and contributors. Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Reflection;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -250,6 +251,28 @@ internal sealed class MediaExceptionPreviewManagementApiControllerTests
             Assert.That(this.received, Is.Empty);
         });
         this.mediaServiceMock.Verify(s => s.GetById(It.IsAny<Guid>()), Times.Never);
+    }
+
+    /// <summary>
+    /// Tests that the quality query parameter is limited to 1-100 by model validation ([ApiController] answers 400).
+    /// A model-binding test would need the full Umbraco management API pipeline, so the attribute is checked instead.
+    /// </summary>
+    [Test]
+    public void GetPreview_Quality_Is_Range_Validated_1_To_100()
+    {
+        var quality = typeof(MediaExceptionPreviewManagementApiController)
+            .GetMethod(nameof(MediaExceptionPreviewManagementApiController.GetPreview))!
+            .GetParameters()
+            .Single(p => p.Name == "quality");
+
+        var range = quality.GetCustomAttribute<System.ComponentModel.DataAnnotations.RangeAttribute>();
+
+        Assert.That(range, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(range!.Minimum, Is.EqualTo(1));
+            Assert.That(range.Maximum, Is.EqualTo(100));
+        });
     }
 
     private MediaExceptionPreviewManagementApiController CreateController()
