@@ -56,3 +56,15 @@ export function readPreviewUrls(executed: ExecutedResult<unknown>): PreviewUrls 
   }
   return { servedTodayUrl: data.servedTodayUrl, withOverrideUrl: data.withOverrideUrl };
 }
+
+/**
+ * Whether the "As served today" side must download its image again: when the endpoint returned another URL than
+ * the one it shows or loads, or when its last download failed (so a transient failure is retried).
+ */
+export function shouldReloadServedToday(
+  currentUrl: string | undefined,
+  side: { error: boolean },
+  nextUrl: string,
+): boolean {
+  return nextUrl !== currentUrl || side.error;
+}

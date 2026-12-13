@@ -17,6 +17,7 @@ import {
   formatFileSize,
   loadImage,
   readPreviewUrls,
+  shouldReloadServedToday,
   type PreviewUrls,
 } from "./preview-utils";
 
@@ -43,8 +44,9 @@ const LABELS: Record<SideName, string> = {
 /**
  * Side-by-side preview of an image as the site serves it today (global settings) and with the override values
  * on screen. Images are downloaded as blobs so the size shown is that of the displayed download.
- * "As served today" only reloads when its URL changes (in practice: another media item); "With override" reloads
- * on every quality/WebP change, which the tab only sends on slider release and toggle changes.
+ * "As served today" only reloads when its URL changes (in practice: another media item) or its last download
+ * failed; "With override" reloads on every quality/WebP change, which the tab only sends on slider release and
+ * toggle changes.
  */
 @customElement("pagespeed-media-exception-preview")
 export class MediaExceptionPreviewElement extends UmbElementMixin(LitElement) {
@@ -135,7 +137,7 @@ export class MediaExceptionPreviewElement extends UmbElementMixin(LitElement) {
       return;
     }
 
-    if (urls.servedTodayUrl !== this.#urls.left) this.#load("left", urls.servedTodayUrl);
+    if (shouldReloadServedToday(this.#urls.left, this._left, urls.servedTodayUrl)) this.#load("left", urls.servedTodayUrl);
     this.#load("right", urls.withOverrideUrl);
   }
 

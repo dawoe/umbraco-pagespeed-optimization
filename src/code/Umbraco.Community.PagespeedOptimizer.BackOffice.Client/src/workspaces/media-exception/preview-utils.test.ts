@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ExecutedResult } from "./api-result";
 import { empty, json, sdkResult } from "./api.test-utils";
-import { createLatestOnly, formatFileSize, loadImage, readPreviewUrls } from "./preview-utils";
+import { createLatestOnly, formatFileSize, loadImage, readPreviewUrls, shouldReloadServedToday } from "./preview-utils";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -95,5 +95,20 @@ describe("readPreviewUrls (fixtures from the generated hey-api client)", () => {
 
   it("readPreviewUrls_200_Without_Urls_Throws", async () => {
     await expect(read(() => json({}))).rejects.toThrow();
+  });
+});
+
+describe("shouldReloadServedToday", () => {
+  it("shouldReloadServedToday_Same_Url_Shown_Does_Not_Reload", () => {
+    expect(shouldReloadServedToday("url-a", { error: false }, "url-a")).toBe(false);
+  });
+
+  it("shouldReloadServedToday_Other_Url_Reloads", () => {
+    expect(shouldReloadServedToday("url-a", { error: false }, "url-b")).toBe(true);
+    expect(shouldReloadServedToday(undefined, { error: false }, "url-a")).toBe(true);
+  });
+
+  it("shouldReloadServedToday_Same_Url_In_Error_Retries", () => {
+    expect(shouldReloadServedToday("url-a", { error: true }, "url-a")).toBe(true);
   });
 });
