@@ -18,7 +18,7 @@ jobs:
   build:
    
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/v18/main'
 
     # SQL Server for the media exception persistence integration tests. Test-only values, never real.
     # Service env and options cannot read the workflow env context, so the password is a literal here.
