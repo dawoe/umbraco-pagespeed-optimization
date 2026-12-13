@@ -123,7 +123,12 @@ export class MediaExceptionEditor {
     this.#notify();
   }
 
-  /** Saves are serialized: a save called while another runs waits, then saves again only if still dirty. */
+  /**
+   * Saves are serialized: a save called while another runs waits, then saves again only if still dirty.
+   * A save belongs to the item loaded when it was called: if another item is loaded (or the editor is marked
+   * unavailable) before it runs or while its request is in flight, it leaves the editor's state alone (a request
+   * already sent still completes on the server).
+   */
   save(mediaKey: string): Promise<void> {
     if (this.#status !== "ready") {
       return Promise.reject(new Error("Cannot save: the editor is not ready."));
@@ -132,13 +137,14 @@ export class MediaExceptionEditor {
       return Promise.reject(new Error("Cannot save: a media key is required."));
     }
 
-    const run = this.#queue.then(() => this.#save(mediaKey));
+    const token = this.#loadToken;
+    const run = this.#queue.then(() => this.#save(mediaKey, token));
     this.#queue = run.catch(() => undefined);
     return run;
   }
 
-  async #save(mediaKey: string): Promise<void> {
-    if (!this.isDirty) return;
+  async #save(mediaKey: string, token: number): Promise<void> {
+    if (token !== this.#loadToken || !this.isDirty) return;
 
     // Snapshot what is sent: edits made while the request is in flight must stay dirty.
     const sent = { ...this.#values };
@@ -147,9 +153,11 @@ export class MediaExceptionEditor {
       const saved = this.#storedId
         ? await this.#api.update(this.#storedId, { quality, forceWebp })
         : await this.#api.create(mediaKey, { quality, forceWebp });
+      if (token !== this.#loadToken) return;
       this.#storedId = saved.id;
     } else if (this.#storedId) {
       await this.#api.remove(this.#storedId);
+      if (token !== this.#loadToken) return;
       this.#storedId = undefined;
     }
 

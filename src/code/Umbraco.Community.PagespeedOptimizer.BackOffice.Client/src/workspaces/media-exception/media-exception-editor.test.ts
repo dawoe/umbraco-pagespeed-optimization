@@ -300,4 +300,46 @@ describe("MediaExceptionEditor", () => {
     expect(editor.values.override).toBe(false);
     await expect(editor.save("key-1")).rejects.toThrow();
   });
+  it("save_Finishing_After_Switching_Media_Does_Not_Touch_The_New_Item", async () => {
+    const api = createApi({ stored: { "key-1": existing } });
+    let release!: (value: StoredOverride) => void;
+    api.update.mockImplementationOnce(() => new Promise<StoredOverride>((resolve) => (release = resolve)));
+    const editor = new MediaExceptionEditor(api);
+    await editor.load("key-1", false);
+    editor.setValues({ quality: 40 });
+    const saving = editor.save("key-1");
+    await vi.waitFor(() => expect(api.update).toHaveBeenCalled());
+
+    await editor.load("key-2", false);
+    release({ id: "id-1", quality: 40, forceWebp: true });
+    await saving;
+
+    expect(editor.values).toEqual({ override: false, quality: 85, forceWebp: false });
+    expect(editor.isDirty).toBe(false);
+    editor.setValues({ override: true, quality: 50 });
+    await editor.save("key-2");
+    expect(api.create).toHaveBeenCalledExactlyOnceWith("key-2", { quality: 50, forceWebp: false });
+    expect(api.update).toHaveBeenCalledOnce();
+  });
+
+  it("save_Queued_Before_Switching_Media_Does_Not_Save_The_New_Item", async () => {
+    const api = createApi({ stored: { "key-1": existing } });
+    let release!: (value: StoredOverride) => void;
+    api.update.mockImplementationOnce(() => new Promise<StoredOverride>((resolve) => (release = resolve)));
+    const editor = new MediaExceptionEditor(api);
+    await editor.load("key-1", false);
+    editor.setValues({ quality: 40 });
+    const first = editor.save("key-1");
+    const queued = editor.save("key-1");
+    await vi.waitFor(() => expect(api.update).toHaveBeenCalled());
+
+    await editor.load("key-2", false);
+    editor.setValues({ override: true, quality: 50 });
+    release({ id: "id-1", quality: 40, forceWebp: true });
+    await Promise.all([first, queued]);
+
+    expect(api.create).not.toHaveBeenCalled();
+    expect(api.update).toHaveBeenCalledOnce();
+    expect(editor.isDirty).toBe(true);
+  });
 });
