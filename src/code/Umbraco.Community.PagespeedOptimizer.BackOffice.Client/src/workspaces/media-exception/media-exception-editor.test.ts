@@ -284,4 +284,20 @@ describe("MediaExceptionEditor", () => {
     await loading;
     expect(editor.values).toEqual({ override: false, quality: 85, forceWebp: false });
   });
+
+  it("markUnavailable_Sets_Status_Notifies_And_Ignores_Inflight_Load", async () => {
+    const editor = new MediaExceptionEditor(createApi({ stored: { "key-1": { id: "id-1", quality: 40, forceWebp: true } } }));
+    const listener = vi.fn();
+    editor.onChange(listener);
+    const loading = editor.load("key-1", false);
+
+    editor.markUnavailable();
+    await loading;
+
+    expect(editor.status).toBe("unavailable");
+    expect(listener).toHaveBeenCalled();
+    editor.setValues({ override: true });
+    expect(editor.values.override).toBe(false);
+    await expect(editor.save("key-1")).rejects.toThrow();
+  });
 });

@@ -1,60 +1,92 @@
 import { describe, expect, it } from "vitest";
-import { toStoredOverride, unwrapResult } from "./api-result";
+import { toStoredOverride, unwrapResult, type ExecutedResult } from "./api-result";
+import { empty, json, noContent, problem, sdkResult, STORAGE_UNAVAILABLE_BODY } from "./api.test-utils";
 import { MediaExceptionUnavailableError } from "./media-exception-editor";
 
-const ok = (status = 200) => ({ status, ok: true });
-const failed = (status: number) => ({ status, ok: false });
+async function unwrap(respond: () => Response | Promise<Response>): Promise<unknown> {
+  const executed = (await sdkResult(respond)) as ExecutedResult<unknown>;
+  return unwrapResult(executed, "op");
+}
 
-describe("unwrapResult", () => {
-  it("success_Returns_Data", () => {
-    expect(unwrapResult({ data: { data: { a: 1 }, response: ok() } }, "op")).toEqual({ a: 1 });
+async function caught(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error("expected a rejection");
+}
+
+describe("unwrapResult (fixtures from the generated hey-api client)", () => {
+  it("success_200_Returns_Data", async () => {
+    await expect(unwrap(() => json({ id: "x", quality: 70, forceWebp: true }))).resolves.toEqual({
+      id: "x",
+      quality: 70,
+      forceWebp: true,
+    });
   });
 
-  it("no_Content_Returns_Data_As_Given", () => {
-    expect(unwrapResult({ data: { data: {}, response: ok(204) } }, "op")).toEqual({});
+  it("success_204_Returns_No_Body", async () => {
+    // A 204 without Content-Type comes back as null (toStoredOverride also accepts {} for other parse modes).
+    await expect(unwrap(noContent)).resolves.toBeNull();
   });
 
-  it("http_503_Throws_Unavailable", () => {
-    expect(() =>
-      unwrapResult({ data: { error: { title: "x" }, response: failed(503) } }, "op"),
-    ).toThrow(MediaExceptionUnavailableError);
+  it("http_503_With_ProblemDetails_Without_Status_Throws_Unavailable", async () => {
+    const executed = (await sdkResult(() => problem(STORAGE_UNAVAILABLE_BODY, 503))) as ExecutedResult<unknown>;
+    expect(executed.error).toEqual(STORAGE_UNAVAILABLE_BODY);
+    expect(executed.response?.status).toBe(503);
+
+    expect(await caught(unwrap(() => problem(STORAGE_UNAVAILABLE_BODY, 503)))).toBeInstanceOf(
+      MediaExceptionUnavailableError,
+    );
   });
 
-  it("other_Http_Error_Throws_Plain_Error", () => {
-    let caught: unknown;
-    try {
-      unwrapResult({ data: { error: { title: "x" }, response: failed(500) } }, "op");
-    } catch (error) {
-      caught = error;
-    }
-    expect(caught).toBeInstanceOf(Error);
-    expect(caught).not.toBeInstanceOf(MediaExceptionUnavailableError);
-    expect((caught as Error).message).toContain("HTTP 500");
+  it("http_404_Throws_Plain_Error", async () => {
+    const error = await caught(unwrap(() => empty(404)));
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(MediaExceptionUnavailableError);
+    expect((error as Error).message).toContain("HTTP 404");
   });
 
-  it("sdk_Error_Without_Response_Throws_Plain_Error", () => {
-    expect(() => unwrapResult({ data: { error: new TypeError("network") } }, "op")).toThrow(Error);
+  it("http_500_Throws_Plain_Error", async () => {
+    const error = await caught(unwrap(() => problem({ title: "boom" }, 500)));
+    expect(error).not.toBeInstanceOf(MediaExceptionUnavailableError);
+    expect((error as Error).message).toContain("HTTP 500");
   });
 
-  it("try_Execute_Error_With_Status_503_Throws_Unavailable", () => {
+  it("network_Error_Throws_Plain_Error", async () => {
+    const executed = (await sdkResult(() => {
+      throw new TypeError("Failed to fetch");
+    })) as ExecutedResult<unknown>;
+    expect(executed.response).toBeUndefined();
+    expect(executed.error).toBeInstanceOf(TypeError);
+
+    const error = await caught(
+      unwrap(() => {
+        throw new TypeError("Failed to fetch");
+      }),
+    );
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(MediaExceptionUnavailableError);
+  });
+});
+
+describe("unwrapResult (errors tryExecute caught itself)", () => {
+  it("umb_Api_Error_With_Status_503_Throws_Unavailable", () => {
     expect(() => unwrapResult({ error: { name: "UmbApiError", status: 503 } }, "op")).toThrow(
       MediaExceptionUnavailableError,
     );
   });
 
-  it("try_Execute_Error_Throws_Plain_Error", () => {
-    let caught: unknown;
+  it("other_Caught_Error_Throws_Plain_Error", () => {
+    let error: unknown;
     try {
-      unwrapResult({ error: { name: "UmbApiError", status: 0 } }, "op");
-    } catch (error) {
-      caught = error;
+      unwrapResult({ error: { name: "UmbCancelError" } }, "op");
+    } catch (e) {
+      error = e;
     }
-    expect(caught).toBeInstanceOf(Error);
-    expect(caught).not.toBeInstanceOf(MediaExceptionUnavailableError);
-  });
-
-  it("missing_Result_Throws_Plain_Error", () => {
-    expect(() => unwrapResult({}, "op")).toThrow(Error);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(MediaExceptionUnavailableError);
   });
 });
 

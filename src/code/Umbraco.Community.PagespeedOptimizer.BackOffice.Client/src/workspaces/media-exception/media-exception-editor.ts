@@ -101,6 +101,16 @@ export class MediaExceptionEditor {
     }
   }
 
+  /**
+   * Puts the editor in the 'unavailable' state without loading (for a host it cannot work with).
+   * Any load still in flight is ignored.
+   */
+  markUnavailable(): void {
+    this.#loadToken++;
+    this.#status = "unavailable";
+    this.#notify();
+  }
+
   setValues(patch: Partial<OverrideValues>): void {
     if (this.#status !== "ready") return;
     let base = this.#values;

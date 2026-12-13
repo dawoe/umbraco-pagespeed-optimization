@@ -26,6 +26,9 @@ export class MediaExceptionWorkspaceView extends UmbElementMixin(LitElement) {
   @state()
   private _saving = false;
 
+  @state()
+  private _isNew = false;
+
   #context?: PagespeedMediaExceptionWorkspaceContext;
   #unsubscribe?: () => void;
 
@@ -43,6 +46,9 @@ export class MediaExceptionWorkspaceView extends UmbElementMixin(LitElement) {
       this.observe(context?.fallbackSave, (fallbackSave) => {
         this._fallbackSave = fallbackSave === true;
       }, "pagespeedOptimizerObserveFallbackSave");
+      this.observe(context?.isNew, (isNew) => {
+        this._isNew = isNew === true;
+      }, "pagespeedOptimizerObserveIsNew");
     });
   }
 
@@ -104,6 +110,16 @@ export class MediaExceptionWorkspaceView extends UmbElementMixin(LitElement) {
         align-items: flex-start;
       }
 
+      .fallback-save {
+        display: flex;
+        align-items: center;
+        gap: var(--uui-size-space-3);
+      }
+
+      .hint {
+        color: var(--uui-color-text-alt);
+      }
+
       .unavailable {
         margin: 0;
         color: var(--uui-color-danger);
@@ -157,12 +173,15 @@ export class MediaExceptionWorkspaceView extends UmbElementMixin(LitElement) {
 
           ${this._fallbackSave
             ? html`
-                <uui-button
-                  label="Save"
-                  look="primary"
-                  ?disabled=${disabled || this._saving}
-                  @click=${this.#onSave}
-                ></uui-button>
+                <div class="fallback-save">
+                  <uui-button
+                    label="Save"
+                    look="primary"
+                    ?disabled=${disabled || this._saving || this._isNew}
+                    @click=${this.#onSave}
+                  ></uui-button>
+                  ${this._isNew ? html`<span class="hint">Save the media item first.</span>` : nothing}
+                </div>
               `
             : nothing}
         </div>

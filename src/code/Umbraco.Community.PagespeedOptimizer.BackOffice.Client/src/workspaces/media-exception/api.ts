@@ -7,7 +7,8 @@ import type { MediaExceptionApi, StoredOverride } from "./media-exception-editor
 /**
  * Runs an SDK call without Umbraco's error notifications; the editor and the save hook report failures.
  * The SDK is called with `throwOnError: false` so the HTTP status stays readable on the response
- * (the backoffice client config would otherwise make it throw the bare response body).
+ * (the backoffice client config would otherwise make it throw the bare response body). `tryExecute`
+ * returns the flat hey-api result (`{ data, error, request, response }`) as-is.
  */
 async function execute<T>(host: UmbControllerHost, request: Promise<unknown>, operation: string): Promise<T | undefined> {
   const executed = await tryExecute(host, request, { disableNotifications: true });

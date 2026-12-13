@@ -382,4 +382,83 @@ describe("installSaveHook", () => {
 
     expect(host.performCreateOrUpdate).toBe(original);
   });
+  it("uninstall_Does_Not_Remove_A_Newer_Wrapper", async () => {
+    const host = createHost();
+    const before = {
+      performCreateOrUpdate: host.performCreateOrUpdate,
+      getHasUnpersistedChanges: host.getHasUnpersistedChanges,
+      requestSubmit: host.requestSubmit,
+    };
+    const editorA = createEditor(host, { dirty: true });
+    const editorB = createEditor(host, { dirty: true });
+    const callbacksA = createCallbacks();
+    const callbacksB = createCallbacks();
+
+    const hookA = installSaveHook(host, editorA, callbacksA);
+    const hookB = installSaveHook(host, editorB, callbacksB);
+    const wrappersB = {
+      performCreateOrUpdate: host.performCreateOrUpdate,
+      getHasUnpersistedChanges: host.getHasUnpersistedChanges,
+      requestSubmit: host.requestSubmit,
+    };
+
+    hookA.uninstall();
+
+    expect(host.performCreateOrUpdate).toBe(wrappersB.performCreateOrUpdate);
+    expect(host.getHasUnpersistedChanges).toBe(wrappersB.getHasUnpersistedChanges);
+    expect(host.requestSubmit).toBe(wrappersB.requestSubmit);
+    // B still works; the retired A wrapper underneath only passes through (A's editor is never saved).
+    expect(host.getHasUnpersistedChanges!()).toBe(true);
+    await host.requestSubmit!();
+    await host.performCreateOrUpdate!();
+    expect(editorB.save).toHaveBeenCalledExactlyOnceWith("media-key");
+    expect(editorA.save).not.toHaveBeenCalled();
+    expect(before.performCreateOrUpdate).toHaveBeenCalledOnce();
+    // The fake submit never reaches performCreateOrUpdate: only the live hook's tripwire fires.
+    expect(callbacksB.onTripwire).toHaveBeenCalledOnce();
+    expect(callbacksA.onTripwire).not.toHaveBeenCalled();
+
+    hookB.uninstall();
+
+    expect(host.performCreateOrUpdate).toBe(before.performCreateOrUpdate);
+    expect(host.getHasUnpersistedChanges).toBe(before.getHasUnpersistedChanges);
+    expect(host.requestSubmit).toBe(before.requestSubmit);
+  });
+
+  it("uninstall_Newest_First_Then_Older_Restores_Originals", () => {
+    const host = createHost();
+    const original = host.performCreateOrUpdate;
+    const hookA = installSaveHook(host, createEditor(host), createCallbacks());
+    const wrapperA = host.performCreateOrUpdate;
+    const hookB = installSaveHook(host, createEditor(host), createCallbacks());
+
+    hookB.uninstall();
+    expect(host.performCreateOrUpdate).toBe(wrapperA);
+    hookA.uninstall();
+    expect(host.performCreateOrUpdate).toBe(original);
+  });
+
+  it("uninstall_Restores_Prototype_Methods_When_Older_Hook_Retired_First", () => {
+    class PrototypeHost implements SaveHookHost {
+      async performCreateOrUpdate(): Promise<unknown> {
+        return undefined;
+      }
+      getHasUnpersistedChanges(): boolean {
+        return false;
+      }
+      getUnique(): string | undefined {
+        return "media-key";
+      }
+    }
+    const host = new PrototypeHost();
+    const editorHost = { calls: [] as string[] };
+    const hookA = installSaveHook(host, createEditor(editorHost), createCallbacks());
+    const hookB = installSaveHook(host, createEditor(editorHost), createCallbacks());
+
+    hookA.uninstall();
+    hookB.uninstall();
+
+    expect(Object.hasOwn(host, "performCreateOrUpdate")).toBe(false);
+    expect(Object.hasOwn(host, "getHasUnpersistedChanges")).toBe(false);
+  });
 });

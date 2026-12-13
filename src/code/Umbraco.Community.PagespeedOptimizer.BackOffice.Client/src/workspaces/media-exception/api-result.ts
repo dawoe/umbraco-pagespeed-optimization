@@ -1,16 +1,15 @@
 import { MediaExceptionUnavailableError, type StoredOverride } from "./media-exception-editor";
 
-/** The fields of a hey-api SDK result (called with `throwOnError: false`) the adapter reads. */
-export interface SdkResult<T> {
+/**
+ * What `tryExecute(host, sdkCall({ throwOnError: false }))` resolves with. `tryExecute` returns the awaited
+ * hey-api result as-is, which is flat: `{ data, request, response }` on success, `{ error, request, response }`
+ * on an HTTP error (`response` is undefined when fetch itself failed). When the promise rejects instead,
+ * `tryExecute` returns only `{ error }` (an `UmbApiError` / `UmbCancelError`).
+ */
+export interface ExecutedResult<T> {
   data?: T;
   error?: unknown;
   response?: { status: number; ok: boolean };
-}
-
-/** What `tryExecute` resolves with: the SDK result, or the error it caught (network failure, cancel, ...). */
-export interface ExecutedResult<T> {
-  data?: SdkResult<T>;
-  error?: unknown;
 }
 
 const SERVICE_UNAVAILABLE = 503;
@@ -22,26 +21,19 @@ function statusOf(error: unknown): number | undefined {
 }
 
 /**
- * Turns the outcome of `tryExecute(host, sdkCall({ throwOnError: false }))` into the response body,
- * or throws: `MediaExceptionUnavailableError` for HTTP 503, `Error` for anything else that failed.
+ * Returns the response body, or throws: `MediaExceptionUnavailableError` for HTTP 503, `Error` for anything
+ * else that failed. The 503 body (ProblemDetails with only a title and detail) carries no status of its own,
+ * so the status is read from the response; `statusOf(error)` covers errors `tryExecute` caught itself.
  */
 export function unwrapResult<T>(executed: ExecutedResult<T>, operation: string): T | undefined {
-  if (executed.error !== undefined) {
-    if (statusOf(executed.error) === SERVICE_UNAVAILABLE) {
-      throw new MediaExceptionUnavailableError(`${operation}: storage unavailable.`);
-    }
-    throw new Error(`${operation} failed.`, { cause: executed.error });
-  }
-
-  const result = executed.data;
-  const status = result?.response?.status;
-  if (status === SERVICE_UNAVAILABLE) {
+  const status = executed.response?.status;
+  if (status === SERVICE_UNAVAILABLE || statusOf(executed.error) === SERVICE_UNAVAILABLE) {
     throw new MediaExceptionUnavailableError(`${operation}: storage unavailable.`);
   }
-  if (!result || result.error !== undefined || !result.response?.ok) {
-    throw new Error(`${operation} failed${status ? ` (HTTP ${status})` : ""}.`, { cause: result?.error });
+  if (executed.error !== undefined || !executed.response?.ok) {
+    throw new Error(`${operation} failed${status ? ` (HTTP ${status})` : ""}.`, { cause: executed.error });
   }
-  return result.data;
+  return executed.data;
 }
 
 /** The response model fields the editor needs. Quality comes as `number | string` from the generated types. */
@@ -52,8 +44,8 @@ export interface MediaExceptionModel {
 }
 
 /**
- * Maps a response body to a stored override. "No override" arrives as an empty body (HTTP 204 becomes `{}`)
- * or `null`, so anything without an id is treated as none.
+ * Maps a response body to a stored override. "No override" arrives as HTTP 204, which the generated client
+ * returns as `null` (or `{}`, depending on how it parses), so anything without an id is treated as none.
  */
 export function toStoredOverride(model: Partial<MediaExceptionModel> | null | undefined): StoredOverride | undefined {
   if (!model?.id) return undefined;

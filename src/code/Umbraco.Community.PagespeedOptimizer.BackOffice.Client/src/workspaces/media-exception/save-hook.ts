@@ -6,7 +6,7 @@ export interface SaveHookHost {
   getHasUnpersistedChanges?: () => boolean;
   requestSubmit?: () => Promise<void>;
   /** Read AFTER the original performCreateOrUpdate returns: creating an item may change it. */
-  getUnique(): string | undefined;
+  getUnique(): string | null | undefined;
 }
 
 export interface SaveHookCallbacks {
@@ -19,9 +19,16 @@ export interface SaveHookCallbacks {
 type HookedMethod = "performCreateOrUpdate" | "getHasUnpersistedChanges" | "requestSubmit";
 
 /**
+ * Wrappers whose hook was uninstalled while a newer hook wrapped them. They now only pass through; a newer
+ * hook restoring "its previous value" skips them and restores what they replaced.
+ */
+const retired = new WeakMap<object, { hadOwn: boolean; previous: unknown }>();
+
+/**
  * Makes the host workspace's own save also save the override, includes the override in its
  * "unpersisted changes" check, and reports (tripwire) a submit that never reached the save hook.
- * The methods are replaced as own properties on the host; uninstall() puts the host back as it was.
+ * The methods are replaced as own properties on the host; uninstall() puts the host back as it was. If a newer
+ * hook has wrapped ours meanwhile, uninstall() leaves the newer wrappers in place and ours only pass through.
  */
 export function installSaveHook(
   host: SaveHookHost,
@@ -35,14 +42,25 @@ export function installSaveHook(
   }
   const originalSubmit = host.requestSubmit;
 
+  // False once uninstalled: from then on the wrappers only pass through (a newer hook may still call them).
+  let active = true;
+
   const restorers: Array<() => void> = [];
   const replace = <K extends HookedMethod>(name: K, replacement: NonNullable<SaveHookHost[K]>): void => {
-    const hadOwn = Object.hasOwn(host, name);
-    const previous = host[name];
+    const own = { hadOwn: Object.hasOwn(host, name), previous: host[name] as unknown };
     host[name] = replacement;
     restorers.push(() => {
-      if (hadOwn) {
-        host[name] = previous;
+      // Another (newer) hook replaced ours: leave its wrapper in place; ours is skipped when it restores.
+      if (host[name] !== replacement) {
+        retired.set(replacement, own);
+        return;
+      }
+      let target = own;
+      while (typeof target.previous === "function" && retired.has(target.previous)) {
+        target = retired.get(target.previous)!;
+      }
+      if (target.hadOwn) {
+        host[name] = target.previous as SaveHookHost[K];
       } else {
         delete host[name];
       }
@@ -54,6 +72,7 @@ export function installSaveHook(
 
   const perform = originalPerform.bind(host);
   replace("performCreateOrUpdate", async (...args: any[]) => {
+    if (!active) return perform(...args);
     for (const submit of activeSubmits) submit.hookRan = true;
     const result = await perform(...args);
     if (editor.isDirty) {
@@ -68,11 +87,12 @@ export function installSaveHook(
   });
 
   const hasChanges = originalHasChanges.bind(host);
-  replace("getHasUnpersistedChanges", () => hasChanges() || editor.isDirty);
+  replace("getHasUnpersistedChanges", () => hasChanges() || (active && editor.isDirty));
 
   if (typeof originalSubmit === "function") {
     const submit = originalSubmit.bind(host);
     replace("requestSubmit", async () => {
+      if (!active) return submit();
       const call = { hookRan: false };
       const dirtyAtStart = editor.isDirty;
       activeSubmits.add(call);
@@ -87,12 +107,11 @@ export function installSaveHook(
     });
   }
 
-  let installed = true;
   return {
     installed: true,
     uninstall: () => {
-      if (!installed) return;
-      installed = false;
+      if (!active) return;
+      active = false;
       for (const restore of restorers.reverse()) restore();
     },
   };
