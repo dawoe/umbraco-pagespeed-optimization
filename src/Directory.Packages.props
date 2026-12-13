@@ -5,14 +5,14 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageVersion Include="Umbraco.Cms.Web.Website" Version="[18.1.1,19.0.0)" />
-    <PackageVersion Include="Umbraco.Cms.Core" Version="[18.1.1,19.0.0)" />
-    <PackageVersion Include="Umbraco.Cms.Api.Management" Version="[18.1.1,19.0.0)" />
-    <PackageVersion Include="Umbraco.Cms.Imaging.ImageSharp" Version="[18.1.1,19.0.0)" />
-    <PackageVersion Include="Umbraco.Cms.Persistence.EFCore" Version="[18.1.1,19.0.0)" />
-    <PackageVersion Include="Umbraco.Cms.Tests.Integration" Version="[18.1.1,19.0.0)" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.6" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.6" />
+    <PackageVersion Include="Umbraco.Cms.Web.Website" Version="[19.0.0,20.0.0)" />
+    <PackageVersion Include="Umbraco.Cms.Core" Version="[19.0.0,20.0.0)" />
+    <PackageVersion Include="Umbraco.Cms.Api.Management" Version="[19.0.0,20.0.0)" />
+    <PackageVersion Include="Umbraco.Cms.Imaging.ImageSharp" Version="[19.0.0,20.0.0)" />
+    <PackageVersion Include="Umbraco.Cms.Persistence.EFCore" Version="[19.0.0,20.0.0)" />
+    <PackageVersion Include="Umbraco.Cms.Tests.Integration" Version="[19.0.0,20.0.0)" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.InMemory" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup>
@@ -26,7 +26,7 @@
     <PackageVersion Include="NUnit3TestAdapter" Version="5.2.0" />
     <PackageVersion Include="coverlet.collector" Version="6.0.4" />
     <PackageVersion Include="coverlet.msbuild" Version="6.0.4" />
-    <PackageVersion Include="Moq" Version="4.20.72" />
+    <PackageVersion Include="Moq" Version="4.21.0" />
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.1" />
   </ItemGroup>
 </Project>

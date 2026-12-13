@@ -6,7 +6,7 @@
     instead of being published on their own:
       * The persistence ProjectReferences use PrivateAssets=all, so the nuspec gets no dependency on a
         ...Persistence.* package (which does not exist).
-      * BundlePersistenceAssemblies adds ONLY the two persistence assemblies (dll, xml docs) to lib/net10.0 of this
+      * BundlePersistenceAssemblies adds ONLY the two persistence assemblies (dll, xml docs) to lib/$(TargetFramework) of this
         package. Core, Infrastructure and BackOffice are not bundled: they stay normal package dependencies.
       * PinInfrastructureDependencyVersion makes the dependency on Infrastructure an exact [x.y.z] range: the
         bundled persistence assemblies are compiled against Infrastructure internals (the DbContext through
@@ -17,7 +17,7 @@
   <PropertyGroup>
     <PackageTags>umbraco, umbraco-marketplace</PackageTags>
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);BundlePersistenceAssemblies</TargetsForTfmSpecificContentInPackage>
-    <!-- BundlePersistenceAssemblies depends on ResolveReferences, which builds project references; under NoBuild (as with dotnet pack and the no-build switch) the .NET 10 SDK fails that with NETSDK1085. -->
+    <!-- BundlePersistenceAssemblies depends on ResolveReferences, which builds project references; under NoBuild (as with dotnet pack and the no-build switch) the .NET SDK (10 and 11) fails that with NETSDK1085. -->
     <BuildProjectReferences Condition="'$(NoBuild)' == 'true'">false</BuildProjectReferences>
   </PropertyGroup>
 
