@@ -15,7 +15,7 @@
   },
   "devDependencies": {
     "@hey-api/openapi-ts": "0.99.0",
-    "@umbraco-cms/backoffice": "^18.1.1",
+    "@umbraco-cms/backoffice": "^19.0.0",
     "typescript": "~6.0.2",
     "vite": "^8.1.1",
     "vitest": "~5.0.5"
