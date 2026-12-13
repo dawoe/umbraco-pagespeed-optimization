@@ -125,4 +125,21 @@ internal sealed class OptimizedImageUrlGeneratorTests
 
         Assert.That(options.FurtherOptions, Is.Not.EqualTo("format=webp"));
     }
+
+    /// <summary>
+    /// Tests that an explicitly requested format is kept even when the exception forces WebP
+    /// (the media exception preview's "as served today" URL relies on this).
+    /// </summary>
+    [Test]
+    public void GetImageUrl_Keeps_Explicit_Format_Even_When_Exception_Forces_Webp()
+    {
+        var exception = new MediaException { Id = Guid.NewGuid(), MediaKey = Guid.NewGuid(), Quality = 40, ForceWebp = true };
+        this.mediaExceptionCacheMock.Setup(c => c.GetByImageUrl("/media/1001/photo.jpg")).Returns(exception);
+
+        var options = new ImageUrlGenerationOptions("/media/1001/photo.jpg") { FurtherOptions = "format=jpg" };
+
+        this.generator.GetImageUrl(options);
+
+        Assert.That(options.FurtherOptions, Is.EqualTo("format=jpg"));
+    }
 }

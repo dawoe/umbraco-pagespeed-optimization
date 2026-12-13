@@ -42,6 +42,9 @@ dotnet build -c Release --no-restore src/
 # Test with coverage
 dotnet test -c Release --no-restore --no-build /p:CollectCoverage=true /p:CoverletOutputFormat=cobertura src/
 
+# Client unit tests (vitest), in src/code/Umbraco.Community.PagespeedOptimizer.BackOffice.Client/
+npm test
+
 # Run a single test project
 dotnet test src/test/Umbraco.Community.PagespeedOptimizer.Infrastructure.Tests/
 
@@ -71,10 +74,8 @@ The management API's OpenAPI document is served at `/umbraco/openapi/pagespeed-o
 
 1. Boot `test-sites/Website-V18` (it must actually be running — the document is generated at runtime).
 2. `curl -sk https://localhost:44371/umbraco/openapi/pagespeed-optimizer-management-api.json -o swagger.json` into `src/code/Umbraco.Community.PagespeedOptimizer.BackOffice.Client/`.
-3. Strip the top-level `servers` block before committing — it carries the dev machine's own `https://localhost:44371/` into the generated `client.gen.ts` / `types.gen.ts` as a hard-coded `baseUrl` and would ship in the production bundle.
+3. Replace the top-level `servers` url with `/` before committing (do not remove the block: the generator then falls back to `baseUrl: 'swagger.json'`) — it carries the dev machine's own `https://localhost:44371/` into the generated `client.gen.ts` / `types.gen.ts` as a hard-coded `baseUrl` and would ship in the production bundle.
 4. In `src/code/Umbraco.Community.PagespeedOptimizer.BackOffice.Client/`, run `npm run generate-api` and rebuild with `npm run build`.
-
-Note: the 503 response added to the media exception endpoints is not yet in the committed `swagger.json` / generated TypeScript client; the next regeneration will pick it up.
 
 ## Code Style
 
@@ -99,7 +100,12 @@ StyleCop.Analyzers is enforced with warnings-as-errors. Key rules from `src/styl
   - **Never change or re-ID `20260630132738_InitialCreate`** (in either provider project): existing installs have it recorded in `__EFMigrationsHistory`. New schema changes get new migrations via `scripts/add-migration.ps1`; CI runs `check-pending-model-changes.ps1`.
 - All features are independently toggled and configured via `appsettings.json` under the `Umbraco:Community:PageSpeedOptimizer` key.
 - **`BackOffice` project** is a Razor class library (`Microsoft.NET.Sdk.Razor`) that will host back-office UI for managing the optimizer settings from within the Umbraco admin panel.
-- **Media Exception Workspace View** — `pagespeedoptimizer.workspaceView.mediaException` (in `Umbraco.Community.PagespeedOptimizer.BackOffice.Client/src/workspaces/media-exception/`) shows an "Override image optimizations" toggle, quality slider, and Force WebP toggle on Media items of type "Image", backed by `MediaExceptionManagementApiController`. It is gated by three workspace conditions: `Umb.Workspace.Media`, the built-in `Umb.Condition.WorkspaceContentTypeAlias` (matching `Image`), and a custom `pagespeedoptimizer.condition.imageOptimizationEnabled` condition (in `src/conditions/image-optimization-enabled/`) that calls the `GetDefaultValues` endpoint to check `ImageOptimizationSettings.Enabled`. The view has its own Save button — Umbraco's workspace/save pipeline has no extension point for a `workspaceView` to hook into a host workspace's native save.
+- **Media Exception Workspace View** — `pagespeedoptimizer.workspaceView.mediaException` (in `Umbraco.Community.PagespeedOptimizer.BackOffice.Client/src/workspaces/media-exception/`) shows an "Override image optimizations" toggle, quality slider, and Force WebP toggle on Media items of type "Image", backed by `MediaExceptionManagementApiController`. It is gated by three workspace conditions: `Umb.Workspace.Media`, the built-in `Umb.Condition.WorkspaceContentTypeAlias` (matching `Image`), and a custom `pagespeedoptimizer.condition.imageOptimizationEnabled` condition (in `src/conditions/image-optimization-enabled/`) that calls the `GetDefaultValues` endpoint to check `ImageOptimizationSettings.Enabled`.
+  - **Save hook.** A `workspaceContext` extension (`PAGESPEED_MEDIA_EXCEPTION_CONTEXT`, same three conditions as the view) consumes `UMB_MEDIA_WORKSPACE_CONTEXT` and holds the override state (`MediaExceptionEditor`), so values survive tab switches. `installSaveHook` (`save-hook.ts`) replaces `performCreateOrUpdate` on the media workspace instance (our save runs right after the media item saves; a failure fails the save) and `getHasUnpersistedChanges` (so Umbraco's discard prompt includes the override). Neither is an official extension point.
+  - **Fallback.** If `performCreateOrUpdate` / `getHasUnpersistedChanges` are missing, the tab gets its own Save button and only a console warning is logged (no message to the editor). If the tripwire (wrapping `requestSubmit`) sees a save that skipped our hook, the tab gets its own Save button and the editor is shown an error notification telling them to use it. If `unique` / `isNew` / `getUnique` are missing, the tab shows "Image optimization overrides are unavailable right now." with no Save button (plus a console warning). The fallback Save is disabled for a new item ("Save the media item first.").
+  - **Load trigger.** `load-trigger.ts` reloads the editor when the workspace's `unique` changes, except for a re-key during create: Umbraco 18.3's `#create` calls `setUnique(serverKey)` while `isNew` is still true when the server assigned another key, and reloading then would wipe the override about to be saved. A real `load()` / `createScaffold()` always passes `isNew` through `undefined` (`resetState()`), which is what tells the two apart.
+  - **Preview.** `preview.element.ts` calls `GET /media-exception/preview/{mediaKey}` (`MediaExceptionPreviewManagementApiController`), which builds both URLs server-side with `IImageUrlGenerator` so HMAC-signed URLs work. It never upscales. The client shows both images with their sizes, taken from the downloaded blob.
+  - **Media access.** Both controllers require the Media section, and every endpoint that touches a media item also checks access to that item (`AuthorizeResourceAsync` with `MediaPermissionResource.WithKeys(mediaKey)` and `AuthorizationPolicies.MediaPermissionByResource`, as Umbraco's own media endpoints do), answering 403 when denied. Never add `[ProducesResponseType]` for 401 or 403: Umbraco's `BackOfficeSecurityRequirementsTransformer` adds both itself, and a duplicate breaks OpenAPI document generation (`ControllerOpenApiTests` guards this).
 
 ## Packaging
 
@@ -121,6 +127,10 @@ The main package `Umbraco.Community.PagespeedOptimizer` bundles the two persiste
 `version` field and a `?v=` cache-buster on the `entry-point.js` reference. It is copied into the nupkg as a
 static web asset and is **not** driven by MSBuild versioning, so it must be bumped by hand on every release,
 alongside `AssemblyVersion` / `VersionPrefix` / `InformationalVersion` in `src/Directory.Build.props`.
+
+## Upgrading Umbraco
+
+The media exception save hook relies on members of the media workspace that are not official extension points. On every Umbraco upgrade, re-check that the media workspace still exposes `performCreateOrUpdate` and `getHasUnpersistedChanges` and that `_handleSave` calls `this.performCreateOrUpdate` (in Umbraco 18.3: `content-detail-workspace-base.ts`), then run the manual save scenarios. Also re-check the load trigger (`load-trigger.ts`) against `#create` (18.3 can re-key via `setUnique(persisted.unique)` while `isNew` is still true, before `setIsNew(false)`) and against `resetState()` (18.3 sets `isNew` to `undefined` at the start of every `load()` / `createScaffold()`): if either changes, a re-key could reload the editor mid-save or a real load could be mistaken for a re-key.
 
 ## Branch Strategy
 

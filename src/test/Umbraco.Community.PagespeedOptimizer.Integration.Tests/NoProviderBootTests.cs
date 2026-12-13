@@ -1,5 +1,7 @@
 // Copyright (c) Dave Woestenborghs and contributors. Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
@@ -71,6 +73,7 @@ internal sealed class NoProviderBootTests : UmbracoTestServerTestBase
 
     /// <summary>
     /// Tests that the management API controller answers 503 with problem details when reading a media exception.
+    /// The per-media access check is allowed here: it needs a signed-in backoffice user, and is covered by the unit tests.
     /// </summary>
     /// <returns>A task.</returns>
     [Test]
@@ -78,7 +81,10 @@ internal sealed class NoProviderBootTests : UmbracoTestServerTestBase
     {
         await this.WaitUntilPersistenceReadyAsync();
 
-        var controller = ActivatorUtilities.CreateInstance<MediaExceptionManagementApiController>(this.Services);
+        var controller = ActivatorUtilities.CreateInstance<MediaExceptionManagementApiController>(
+            this.Services,
+            new AllowAllAuthorizationService());
+        controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
         using var timeout = new CancellationTokenSource(ReadyTimeout);
 
         IActionResult result = await controller.GetByMediaKey(Guid.NewGuid(), timeout.Token);
@@ -112,5 +118,19 @@ internal sealed class NoProviderBootTests : UmbracoTestServerTestBase
     {
         using var timeout = new CancellationTokenSource(ReadyTimeout);
         return await this.GetRequiredService<PersistenceState>().WaitUntilReadyAsync(timeout.Token);
+    }
+
+    /// <summary>
+    /// An authorization service that allows everything, for calling a controller without a signed-in backoffice user.
+    /// </summary>
+    private sealed class AllowAllAuthorizationService : IAuthorizationService
+    {
+        /// <inheritdoc />
+        public Task<AuthorizationResult> AuthorizeAsync(ClaimsPrincipal user, object? resource, IEnumerable<IAuthorizationRequirement> requirements) =>
+            Task.FromResult(AuthorizationResult.Success());
+
+        /// <inheritdoc />
+        public Task<AuthorizationResult> AuthorizeAsync(ClaimsPrincipal user, object? resource, string policyName) =>
+            Task.FromResult(AuthorizationResult.Success());
     }
 }
