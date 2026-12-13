@@ -1,13 +1,13 @@
 {
     "$schema": "../node_modules/@umbraco-cms/backoffice/dist-cms/umbraco-package-schema.json",
     "name": "​Pagespeed​Optimizer",
-    "version": "18.1.0",
+    "version": "19.0.0",
     "extensions": [
         {
             "type": "backofficeEntryPoint",
             "alias": "Umbraco.Community.PagespeedOptimizer",
             "name": "PagespeedOptimizer Entry Point",
-            "js": "/App_Plugins/pagespeedoptimizer/entry-point.js?v=18.1.0"
+            "js": "/App_Plugins/pagespeedoptimizer/entry-point.js?v=19.0.0"
         }
     ]
 }
