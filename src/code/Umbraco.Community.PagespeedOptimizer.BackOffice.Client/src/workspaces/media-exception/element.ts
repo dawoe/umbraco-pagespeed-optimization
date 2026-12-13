@@ -1,4 +1,3 @@
-import { PageSpeedOptimizer } from "../../api";
 import {
   css,
   html,
@@ -9,142 +8,92 @@ import {
 } from "@umbraco-cms/backoffice/external/lit";
 import type { UUIToggleElement, UUISliderEvent } from "@umbraco-cms/backoffice/external/uui";
 import { UmbElementMixin } from "@umbraco-cms/backoffice/element-api";
-import { UMB_ENTITY_WORKSPACE_CONTEXT } from "@umbraco-cms/backoffice/workspace";
-import { tryExecute } from "@umbraco-cms/backoffice/resources";
-import { UMB_NOTIFICATION_CONTEXT } from "@umbraco-cms/backoffice/notification";
-import type { UmbNotificationContext } from "@umbraco-cms/backoffice/notification";
+import { PAGESPEED_MEDIA_EXCEPTION_CONTEXT, type PagespeedMediaExceptionWorkspaceContext } from "./context";
+import type { EditorStatus, OverrideValues } from "./media-exception-editor";
+import "./preview.element";
 
+/** The tab: reads and writes the workspace context's editor; the media item's own Save saves it. */
 @customElement("media-exception-workspace-view")
 export class MediaExceptionWorkspaceView extends UmbElementMixin(LitElement) {
   @state()
-  private _loading = true;
+  private _status: EditorStatus = "loading";
 
   @state()
-  private _override = false;
+  private _values: OverrideValues = { override: false, quality: 85, forceWebp: false };
 
   @state()
-  private _quality = 85;
-
-  @state()
-  private _forceWebp = false;
+  private _fallbackSave = false;
 
   @state()
   private _saving = false;
 
-  #notificationContext?: UmbNotificationContext;
+  @state()
+  private _isNew = false;
 
-  #mediaKey?: string;
-  #existingId?: string;
-  #defaultQuality = 85;
-  #defaultForceWebp = false;
+  #context?: PagespeedMediaExceptionWorkspaceContext;
+  #unsubscribe?: () => void;
 
   constructor() {
     super();
 
-    this.consumeContext(UMB_ENTITY_WORKSPACE_CONTEXT, (context) => {
-      this.observe(context?.unique, (unique) => {
-        if (unique && unique !== this.#mediaKey) {
-          this.#mediaKey = unique;
-          this.#loadData(unique);
-        }
-      });
-    });
-
-    this.consumeContext(UMB_NOTIFICATION_CONTEXT, (context) => {
-      this.#notificationContext = context;
+    this.consumeContext(PAGESPEED_MEDIA_EXCEPTION_CONTEXT, (context) => {
+      this.#unsubscribe?.();
+      this.#unsubscribe = undefined;
+      this.#context = context;
+      if (context) {
+        this.#unsubscribe = context.editor.onChange(() => this.#readEditor());
+        this.#readEditor();
+      }
+      this.observe(context?.fallbackSave, (fallbackSave) => {
+        this._fallbackSave = fallbackSave === true;
+      }, "pagespeedOptimizerObserveFallbackSave");
+      this.observe(context?.isNew, (isNew) => {
+        this._isNew = isNew === true;
+      }, "pagespeedOptimizerObserveIsNew");
     });
   }
 
-  async #loadData(mediaKey: string) {
-    this._loading = true;
-
-    const [byKeyResult, defaultsResult] = await Promise.all([
-      tryExecute(this, PageSpeedOptimizer.getMediaExceptionByMediaKeyByMediaKey({ path: { mediaKey } })),
-      tryExecute(this, PageSpeedOptimizer.getMediaExceptionDefaultValues()),
-    ]);
-
-    if (defaultsResult.data) {
-      this.#defaultQuality = Number(defaultsResult.data.defaultImageQuality);
-      this.#defaultForceWebp = defaultsResult.data.forceWebP;
+  override connectedCallback(): void {
+    super.connectedCallback();
+    if (this.#context && !this.#unsubscribe) {
+      this.#unsubscribe = this.#context.editor.onChange(() => this.#readEditor());
+      this.#readEditor();
     }
+  }
 
-    if (byKeyResult.data) {
-      this.#existingId = byKeyResult.data.id;
-      this._override = true;
-      this._quality = Number(byKeyResult.data.quality);
-      this._forceWebp = byKeyResult.data.forceWebp;
-    } else {
-      this.#existingId = undefined;
-      this._override = false;
-      this._quality = this.#defaultQuality;
-      this._forceWebp = this.#defaultForceWebp;
-    }
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.#unsubscribe?.();
+    this.#unsubscribe = undefined;
+  }
 
-    this._loading = false;
+  #readEditor() {
+    const editor = this.#context?.editor;
+    if (!editor) return;
+    this._status = editor.status;
+    this._values = editor.values;
   }
 
   #onOverrideChange(e: Event) {
-    this._override = (e.target as UUIToggleElement).checked;
-
-    if (!this.#existingId) {
-      this._quality = this.#defaultQuality;
-      this._forceWebp = this.#defaultForceWebp;
-    }
+    this.#context?.editor.setValues({ override: (e.target as UUIToggleElement).checked });
   }
 
   #onQualityChange(e: UUISliderEvent) {
-    this._quality = Number(e.target.value);
+    this.#context?.editor.setValues({ quality: Number(e.target.value) });
   }
 
   #onForceWebpChange(e: Event) {
-    this._forceWebp = (e.target as UUIToggleElement).checked;
+    this.#context?.editor.setValues({ forceWebp: (e.target as UUIToggleElement).checked });
   }
 
   async #onSave() {
-    if (!this.#mediaKey) return;
-
+    if (!this.#context) return;
     this._saving = true;
-
-    if (this._override) {
-      if (this.#existingId) {
-        const { error } = await tryExecute(
-          this,
-          PageSpeedOptimizer.putMediaExceptionById({
-            path: { id: this.#existingId },
-            body: { quality: this._quality, forceWebp: this._forceWebp },
-          }),
-        );
-        if (!error) this.#notifySuccess();
-      } else {
-        const { data, error } = await tryExecute(
-          this,
-          PageSpeedOptimizer.postMediaException({
-            body: { mediaKey: this.#mediaKey, quality: this._quality, forceWebp: this._forceWebp },
-          }),
-        );
-        if (!error && data) {
-          this.#existingId = data.id;
-          this.#notifySuccess();
-        }
-      }
-    } else if (this.#existingId) {
-      const { error } = await tryExecute(
-        this,
-        PageSpeedOptimizer.deleteMediaExceptionById({ path: { id: this.#existingId } }),
-      );
-      if (!error) {
-        this.#existingId = undefined;
-        this.#notifySuccess();
-      }
-    } else {
-      this.#notifySuccess();
+    try {
+      await this.#context.saveFromTab();
+    } finally {
+      this._saving = false;
     }
-
-    this._saving = false;
-  }
-
-  #notifySuccess() {
-    this.#notificationContext?.peek('positive', { data: { message: 'Image optimization settings saved.' } });
   }
 
   static override styles = [
@@ -161,50 +110,94 @@ export class MediaExceptionWorkspaceView extends UmbElementMixin(LitElement) {
         gap: var(--uui-size-space-4);
         align-items: flex-start;
       }
+
+      .fallback-save {
+        display: flex;
+        align-items: center;
+        gap: var(--uui-size-space-3);
+      }
+
+      .hint {
+        color: var(--uui-color-text-alt);
+      }
+
+      .unavailable {
+        margin: 0;
+        color: var(--uui-color-danger);
+      }
     `,
   ];
 
   override render() {
-    if (this._loading) {
+    if (this._status === "loading") {
       return html`<uui-loader></uui-loader>`;
     }
+
+    const disabled = this._status !== "ready";
+    const values = this._values;
 
     return html`
       <uui-box>
         <div class="content">
+          ${disabled
+            ? html`<p class="unavailable">Image optimization overrides are unavailable right now.</p>`
+            : nothing}
+
           <uui-toggle
             label="Override image optimizations"
-            ?checked=${this._override}
+            ?checked=${values.override}
+            ?disabled=${disabled}
             @change=${this.#onOverrideChange}
           ></uui-toggle>
 
-          ${this._override
+          ${values.override
             ? html`
-                <uui-label>Quality: ${this._quality}</uui-label>
+                <uui-label>Quality: ${values.quality}</uui-label>
                 <uui-slider
+                  label="Quality"
                   min="1"
                   max="100"
                   step="1"
-                  .value=${this._quality.toString()}
+                  .value=${values.quality.toString()}
+                  ?disabled=${disabled}
                   @change=${this.#onQualityChange}
                 ></uui-slider>
 
                 <uui-toggle
                   label="Force WebP"
-                  ?checked=${this._forceWebp}
+                  ?checked=${values.forceWebp}
+                  ?disabled=${disabled}
                   @change=${this.#onForceWebpChange}
                 ></uui-toggle>
               `
             : nothing}
 
-          <uui-button
-            label="Save"
-            look="primary"
-            ?disabled=${this._saving}
-            @click=${this.#onSave}
-          ></uui-button>
+          ${this._fallbackSave
+            ? html`
+                <div class="fallback-save">
+                  <uui-button
+                    label="Save"
+                    look="primary"
+                    ?disabled=${disabled || this._saving || this._isNew}
+                    @click=${this.#onSave}
+                  ></uui-button>
+                  ${this._isNew ? html`<span class="hint">Save the media item first.</span>` : nothing}
+                </div>
+              `
+            : nothing}
         </div>
       </uui-box>
+
+      ${values.override && this._status === "ready"
+        ? html`
+            <pagespeed-media-exception-preview
+              .mediaKey=${this.#context?.mediaKey}
+              ?isNew=${this._isNew}
+              .quality=${values.quality}
+              ?forceWebp=${values.forceWebp}
+            ></pagespeed-media-exception-preview>
+          `
+        : nothing}
     `;
   }
 }

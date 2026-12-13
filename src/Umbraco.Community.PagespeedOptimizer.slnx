@@ -11,11 +11,20 @@
   <Folder Name="/_BuildProps/test/">
     <File Path="test/Directory.Build.props" />
   </Folder>
-  <Project Path="../test-sites/Website-V18/Website-V18.csproj" />
-  <Project Path="code/Umbraco.Community.PagespeedOptimizer.BackOffice/Umbraco.Community.PagespeedOptimizer.BackOffice.csproj" />
-  <Project Path="code/Umbraco.Community.PagespeedOptimizer.Core/Umbraco.Community.PagespeedOptimizer.Core.csproj" />
-  <Project Path="code/Umbraco.Community.PagespeedOptimizer.Infrastructure/Umbraco.Community.PagespeedOptimizer.Infrastructure.csproj" />
-  <Project Path="code/Umbraco.Community.PagespeedOptimizer/Umbraco.Community.PagespeedOptimizer.csproj" />
-  <Project Path="test/Umbraco.Community.PagespeedOptimizer.BackOffice.Tests/Umbraco.Community.PagespeedOptimizer.BackOffice.Tests.csproj" />
-  <Project Path="test/Umbraco.Community.PagespeedOptimizer.Infrastructure.Tests/Umbraco.Community.PagespeedOptimizer.Infrastructure.Tests.csproj" />
+  <Folder Name="/code/">
+    <Project Path="code/Umbraco.Community.PagespeedOptimizer/Umbraco.Community.PagespeedOptimizer.csproj" />
+    <Project Path="code/Umbraco.Community.PagespeedOptimizer.Core/Umbraco.Community.PagespeedOptimizer.Core.csproj" />
+    <Project Path="code/Umbraco.Community.PagespeedOptimizer.Infrastructure/Umbraco.Community.PagespeedOptimizer.Infrastructure.csproj" />
+    <Project Path="code/Umbraco.Community.PagespeedOptimizer.Persistence.Sqlite/Umbraco.Community.PagespeedOptimizer.Persistence.Sqlite.csproj" />
+    <Project Path="code/Umbraco.Community.PagespeedOptimizer.Persistence.SqlServer/Umbraco.Community.PagespeedOptimizer.Persistence.SqlServer.csproj" />
+    <Project Path="code/Umbraco.Community.PagespeedOptimizer.BackOffice/Umbraco.Community.PagespeedOptimizer.BackOffice.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="test/Umbraco.Community.PagespeedOptimizer.Infrastructure.Tests/Umbraco.Community.PagespeedOptimizer.Infrastructure.Tests.csproj" />
+    <Project Path="test/Umbraco.Community.PagespeedOptimizer.BackOffice.Tests/Umbraco.Community.PagespeedOptimizer.BackOffice.Tests.csproj" />
+    <Project Path="test/Umbraco.Community.PagespeedOptimizer.Integration.Tests/Umbraco.Community.PagespeedOptimizer.Integration.Tests.csproj" />
+  </Folder>
+  <Folder Name="/test-sites/">
+    <Project Path="../test-sites/Website-V18/Website-V18.csproj" />
+  </Folder>
 </Solution>

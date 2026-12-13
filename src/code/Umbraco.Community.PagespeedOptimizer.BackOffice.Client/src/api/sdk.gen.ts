@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { DeleteMediaExceptionByIdData, DeleteMediaExceptionByIdErrors, DeleteMediaExceptionByIdResponses, GetMediaExceptionByMediaKeyByMediaKeyData, GetMediaExceptionByMediaKeyByMediaKeyErrors, GetMediaExceptionByMediaKeyByMediaKeyResponses, GetMediaExceptionDefaultValuesData, GetMediaExceptionDefaultValuesErrors, GetMediaExceptionDefaultValuesResponses, PostMediaExceptionData, PostMediaExceptionErrors, PostMediaExceptionResponses, PutMediaExceptionByIdData, PutMediaExceptionByIdErrors, PutMediaExceptionByIdResponses } from './types.gen';
+import type { DeleteMediaExceptionByIdData, DeleteMediaExceptionByIdErrors, DeleteMediaExceptionByIdResponses, GetMediaExceptionByMediaKeyByMediaKeyData, GetMediaExceptionByMediaKeyByMediaKeyErrors, GetMediaExceptionByMediaKeyByMediaKeyResponses, GetMediaExceptionDefaultValuesData, GetMediaExceptionDefaultValuesErrors, GetMediaExceptionDefaultValuesResponses, GetMediaExceptionPreviewByMediaKeyData, GetMediaExceptionPreviewByMediaKeyErrors, GetMediaExceptionPreviewByMediaKeyResponses, PostMediaExceptionData, PostMediaExceptionErrors, PostMediaExceptionResponses, PutMediaExceptionByIdData, PutMediaExceptionByIdErrors, PutMediaExceptionByIdResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -63,6 +63,14 @@ export class PageSpeedOptimizer {
         return (options?.client ?? client).get<GetMediaExceptionDefaultValuesResponses, GetMediaExceptionDefaultValuesErrors, ThrowOnError>({
             security: [{ scheme: 'bearer', type: 'http' }],
             url: '/umbraco/pagespeed-optimizer/v1/media-exception/default-values',
+            ...options
+        });
+    }
+    
+    public static getMediaExceptionPreviewByMediaKey<ThrowOnError extends boolean = false>(options: Options<GetMediaExceptionPreviewByMediaKeyData, ThrowOnError>): RequestResult<GetMediaExceptionPreviewByMediaKeyResponses, GetMediaExceptionPreviewByMediaKeyErrors, ThrowOnError> {
+        return (options.client ?? client).get<GetMediaExceptionPreviewByMediaKeyResponses, GetMediaExceptionPreviewByMediaKeyErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/umbraco/pagespeed-optimizer/v1/media-exception/preview/{mediaKey}',
             ...options
         });
     }

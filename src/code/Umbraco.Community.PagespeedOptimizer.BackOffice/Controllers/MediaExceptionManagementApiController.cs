@@ -6,12 +6,14 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Umbraco.Cms.Api.Common.Attributes;
 using Umbraco.Cms.Api.Management.Controllers;
+using Umbraco.Cms.Core.Security.Authorization;
 using Umbraco.Cms.Web.Common.Authorization;
 using Umbraco.Cms.Web.Common.Routing;
 using Umbraco.Community.PagespeedOptimizer.BackOffice.Models;
 using Umbraco.Community.PagespeedOptimizer.Core.Configuration;
 using Umbraco.Community.PagespeedOptimizer.Core.Models;
 using Umbraco.Community.PagespeedOptimizer.Core.Services;
+using Umbraco.Extensions;
 
 namespace Umbraco.Community.PagespeedOptimizer.BackOffice.Controllers;
 
@@ -25,18 +27,22 @@ namespace Umbraco.Community.PagespeedOptimizer.BackOffice.Controllers;
 [ApiExplorerSettings(GroupName = "Page Speed Optimizer")]
 public sealed class MediaExceptionManagementApiController : ManagementApiControllerBase
 {
+    private readonly IAuthorizationService authorizationService;
     private readonly IMediaExceptionService service;
     private readonly IOptions<PageSpeedOptimizerSettings> settings;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MediaExceptionManagementApiController"/> class.
     /// </summary>
+    /// <param name="authorizationService">The authorization service used to check access to the media item.</param>
     /// <param name="service">The media exception service.</param>
     /// <param name="settings">The page speed optimizer settings.</param>
     public MediaExceptionManagementApiController(
+        IAuthorizationService authorizationService,
         IMediaExceptionService service,
         IOptions<PageSpeedOptimizerSettings> settings)
     {
+        this.authorizationService = authorizationService;
         this.service = service;
         this.settings = settings;
     }
@@ -46,28 +52,41 @@ public sealed class MediaExceptionManagementApiController : ManagementApiControl
     /// </summary>
     /// <param name="request">The create request.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The created media exception with a 201 Created response, or 409 Conflict if an exception already exists for the given media key.</returns>
+    /// <returns>The created media exception with a 201 Created response, 403 Forbidden if the user may not access the media item, 409 Conflict if an exception already exists for the given media key, or 503 if the storage is unavailable.</returns>
     [HttpPost]
     [ProducesResponseType(typeof(MediaExceptionResponseModel), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> CreateMediaException([FromBody] CreateMediaExceptionRequestModel request, CancellationToken ct)
     {
-        var existing = await this.service.GetByMediaKeyAsync(request.MediaKey, ct);
-        if (existing is not null)
+        if (!await this.CanAccessMediaAsync(request.MediaKey))
         {
-            return this.Conflict();
+            return this.Forbidden();
         }
 
-        var entity = new MediaException
+        try
         {
-            Id = Guid.NewGuid(),
-            MediaKey = request.MediaKey,
-            Quality = request.Quality,
-            ForceWebp = request.ForceWebp,
-        };
+            var existing = await this.service.GetByMediaKeyAsync(request.MediaKey, ct);
+            if (existing is not null)
+            {
+                return this.Conflict();
+            }
 
-        var created = await this.service.CreateAsync(entity, ct);
-        return this.Created($"/media-exception/{created.Id}", MapToResponseModel(created));
+            var entity = new MediaException
+            {
+                Id = Guid.NewGuid(),
+                MediaKey = request.MediaKey,
+                Quality = request.Quality,
+                ForceWebp = request.ForceWebp,
+            };
+
+            var created = await this.service.CreateAsync(entity, ct);
+            return this.Created($"/media-exception/{created.Id}", MapToResponseModel(created));
+        }
+        catch (MediaExceptionStorageUnavailableException)
+        {
+            return this.StorageUnavailable();
+        }
     }
 
     /// <summary>
@@ -76,23 +95,36 @@ public sealed class MediaExceptionManagementApiController : ManagementApiControl
     /// <param name="id">The unique identifier of the media exception.</param>
     /// <param name="request">The update request.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The updated media exception, or 404 Not Found if no exception exists for the given identifier.</returns>
+    /// <returns>The updated media exception, 403 Forbidden if the user may not access its media item, or 404 Not Found if no exception exists for the given identifier.</returns>
     [HttpPut("{id:guid}")]
     [ProducesResponseType(typeof(MediaExceptionResponseModel), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> UpdateMediaException(Guid id, [FromBody] UpdateMediaExceptionRequestModel request, CancellationToken ct)
     {
-        var existing = await this.service.GetAsync(id, ct);
-        if (existing is null)
+        try
         {
-            return this.NotFound();
+            var existing = await this.service.GetAsync(id, ct);
+            if (existing is null)
+            {
+                return this.NotFound();
+            }
+
+            if (!await this.CanAccessMediaAsync(existing.MediaKey))
+            {
+                return this.Forbidden();
+            }
+
+            existing.Quality = request.Quality;
+            existing.ForceWebp = request.ForceWebp;
+
+            var updated = await this.service.UpdateAsync(existing, ct);
+            return this.Ok(MapToResponseModel(updated));
         }
-
-        existing.Quality = request.Quality;
-        existing.ForceWebp = request.ForceWebp;
-
-        var updated = await this.service.UpdateAsync(existing, ct);
-        return this.Ok(MapToResponseModel(updated));
+        catch (MediaExceptionStorageUnavailableException)
+        {
+            return this.StorageUnavailable();
+        }
     }
 
     /// <summary>
@@ -100,20 +132,33 @@ public sealed class MediaExceptionManagementApiController : ManagementApiControl
     /// </summary>
     /// <param name="id">The unique identifier of the media exception to delete.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>200 OK if deleted, or 404 Not Found if no exception exists for the given identifier.</returns>
+    /// <returns>200 OK if deleted, 403 Forbidden if the user may not access its media item, or 404 Not Found if no exception exists for the given identifier.</returns>
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> DeleteMediaException(Guid id, CancellationToken ct)
     {
-        var existing = await this.service.GetAsync(id, ct);
-        if (existing is null)
+        try
         {
-            return this.NotFound();
-        }
+            var existing = await this.service.GetAsync(id, ct);
+            if (existing is null)
+            {
+                return this.NotFound();
+            }
 
-        await this.service.DeleteAsync(id, ct);
-        return this.Ok();
+            if (!await this.CanAccessMediaAsync(existing.MediaKey))
+            {
+                return this.Forbidden();
+            }
+
+            await this.service.DeleteAsync(id, ct);
+            return this.Ok();
+        }
+        catch (MediaExceptionStorageUnavailableException)
+        {
+            return this.StorageUnavailable();
+        }
     }
 
     /// <summary>
@@ -121,14 +166,27 @@ public sealed class MediaExceptionManagementApiController : ManagementApiControl
     /// </summary>
     /// <param name="mediaKey">The Umbraco media item key.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The media exception, or 200 OK with a <see langword="null"/> body if no exception exists for the given media key.</returns>
+    /// <returns>The media exception, 200 OK with a <see langword="null"/> body if no exception exists for the given media key, or 403 Forbidden if the user may not access the media item.</returns>
     /// <remarks>Returns 200 with a null body rather than 404: most media items have no override, so this is the expected steady state rather than an error condition.</remarks>
     [HttpGet("by-media-key/{mediaKey:guid}")]
     [ProducesResponseType(typeof(MediaExceptionResponseModel), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> GetByMediaKey(Guid mediaKey, CancellationToken ct)
     {
-        var existing = await this.service.GetByMediaKeyAsync(mediaKey, ct);
-        return this.Ok(existing is null ? null : MapToResponseModel(existing));
+        if (!await this.CanAccessMediaAsync(mediaKey))
+        {
+            return this.Forbidden();
+        }
+
+        try
+        {
+            var existing = await this.service.GetByMediaKeyAsync(mediaKey, ct);
+            return this.Ok(existing is null ? null : MapToResponseModel(existing));
+        }
+        catch (MediaExceptionStorageUnavailableException)
+        {
+            return this.StorageUnavailable();
+        }
     }
 
     /// <summary>
@@ -147,6 +205,33 @@ public sealed class MediaExceptionManagementApiController : ManagementApiControl
             Enabled = imageSettings.Enabled,
         });
     }
+
+    /// <summary>
+    /// Checks that the current user may access the media item, the same per-item check Umbraco's own media management
+    /// endpoints make on top of the media section policy.
+    /// </summary>
+    /// <param name="mediaKey">The media item key.</param>
+    /// <returns><see langword="true"/> when access is allowed.</returns>
+    private async Task<bool> CanAccessMediaAsync(Guid mediaKey)
+    {
+        var result = await this.authorizationService.AuthorizeResourceAsync(
+            this.User,
+            MediaPermissionResource.WithKeys(mediaKey),
+            AuthorizationPolicies.MediaPermissionByResource);
+        return result.Succeeded;
+    }
+
+    /// <summary>
+    /// Builds the 503 response returned while the media exceptions storage is unavailable.
+    /// </summary>
+    private ObjectResult StorageUnavailable() =>
+        this.StatusCode(
+            StatusCodes.Status503ServiceUnavailable,
+            new ProblemDetails
+            {
+                Title = "Media exceptions are unavailable",
+                Detail = "The Page Speed Optimizer could not prepare its database table. See the log for details.",
+            });
 
     /// <summary>
     /// Maps a <see cref="MediaException"/> entity to a <see cref="MediaExceptionResponseModel"/>.

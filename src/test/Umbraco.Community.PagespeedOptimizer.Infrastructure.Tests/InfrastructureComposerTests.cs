@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -12,6 +13,7 @@ using Umbraco.Community.PagespeedOptimizer.Core.Configuration;
 using Umbraco.Community.PagespeedOptimizer.Core.Repositories;
 using Umbraco.Community.PagespeedOptimizer.Core.Services;
 using Umbraco.Community.PagespeedOptimizer.Infrastructure.OptionsConfiguration;
+using Umbraco.Community.PagespeedOptimizer.Infrastructure.Persistence;
 
 namespace Umbraco.Community.PagespeedOptimizer.Infrastructure.Tests;
 
@@ -162,6 +164,28 @@ internal sealed class InfrastructureComposerTests
                 x.ServiceType == typeof(IMediaExceptionService) &&
                 x.Lifetime == ServiceLifetime.Singleton),
             Is.True);
+    }
+
+    /// <summary>
+    /// Tests that the persistence state is a singleton and the migration service is registered as a hosted service.
+    /// </summary>
+    [Test]
+    public void PersistenceState_And_MigrationService_Should_Be_Registered()
+    {
+        this.Compose(new PageSpeedOptimizerSettings());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                this.serviceCollection.Any(x => x.ServiceType == typeof(PersistenceState) && x.Lifetime == ServiceLifetime.Singleton),
+                Is.True);
+            Assert.That(
+                this.serviceCollection.Any(x => x.ServiceType == typeof(IHostedService) && x.ImplementationType == typeof(MediaExceptionMigrationService)),
+                Is.True);
+            Assert.That(
+                this.serviceCollection.Any(x => x.ServiceType == typeof(TimeProvider)),
+                Is.True);
+        });
     }
 
     private void Compose(PageSpeedOptimizerSettings settings)

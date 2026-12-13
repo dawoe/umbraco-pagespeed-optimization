@@ -2,7 +2,10 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <ProjectReference Include="..\..\code\Umbraco.Community.PagespeedOptimizer.Infrastructure\Umbraco.Community.PagespeedOptimizer.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\code\Umbraco.Community.PagespeedOptimizer.Persistence.Sqlite\Umbraco.Community.PagespeedOptimizer.Persistence.Sqlite.csproj" />
+    <ProjectReference Include="..\..\code\Umbraco.Community.PagespeedOptimizer.Persistence.SqlServer\Umbraco.Community.PagespeedOptimizer.Persistence.SqlServer.csproj" />
   </ItemGroup>
 
 </Project>
