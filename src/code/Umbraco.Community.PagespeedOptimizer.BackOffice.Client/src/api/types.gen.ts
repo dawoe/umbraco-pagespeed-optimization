@@ -16,11 +16,24 @@ export type DefaultValuesResponseModel = {
     enabled: boolean;
 };
 
+export type MediaExceptionPreviewResponseModel = {
+    servedTodayUrl: string;
+    withOverrideUrl: string;
+};
+
 export type MediaExceptionResponseModel = {
     id: string;
     mediaKey: string;
     quality: number | string;
     forceWebp: boolean;
+};
+
+export type ProblemDetails = {
+    type?: null | string;
+    title?: null | string;
+    status?: null | number | string;
+    detail?: null | string;
+    instance?: null | string;
 };
 
 export type UpdateMediaExceptionRequestModel = {
@@ -48,7 +61,13 @@ export type PostMediaExceptionErrors = {
      * Conflict
      */
     409: unknown;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
 };
+
+export type PostMediaExceptionError = PostMediaExceptionErrors[keyof PostMediaExceptionErrors];
 
 export type PostMediaExceptionResponses = {
     /**
@@ -81,7 +100,13 @@ export type DeleteMediaExceptionByIdErrors = {
      * Not Found
      */
     404: unknown;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
 };
+
+export type DeleteMediaExceptionByIdError = DeleteMediaExceptionByIdErrors[keyof DeleteMediaExceptionByIdErrors];
 
 export type DeleteMediaExceptionByIdResponses = {
     /**
@@ -112,7 +137,13 @@ export type PutMediaExceptionByIdErrors = {
      * Not Found
      */
     404: unknown;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
 };
+
+export type PutMediaExceptionByIdError = PutMediaExceptionByIdErrors[keyof PutMediaExceptionByIdErrors];
 
 export type PutMediaExceptionByIdResponses = {
     /**
@@ -141,7 +172,13 @@ export type GetMediaExceptionByMediaKeyByMediaKeyErrors = {
      * The authenticated user does not have access to this resource
      */
     403: unknown;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
 };
+
+export type GetMediaExceptionByMediaKeyByMediaKeyError = GetMediaExceptionByMediaKeyByMediaKeyErrors[keyof GetMediaExceptionByMediaKeyByMediaKeyErrors];
 
 export type GetMediaExceptionByMediaKeyByMediaKeyResponses = {
     /**
@@ -178,3 +215,46 @@ export type GetMediaExceptionDefaultValuesResponses = {
 };
 
 export type GetMediaExceptionDefaultValuesResponse = GetMediaExceptionDefaultValuesResponses[keyof GetMediaExceptionDefaultValuesResponses];
+
+export type GetMediaExceptionPreviewByMediaKeyData = {
+    body?: never;
+    path: {
+        mediaKey: string;
+    };
+    query?: {
+        quality?: number | string;
+        forceWebp?: boolean;
+        width?: number | string;
+    };
+    url: '/umbraco/pagespeed-optimizer/v1/media-exception/preview/{mediaKey}';
+};
+
+export type GetMediaExceptionPreviewByMediaKeyErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * The resource is protected and requires an authentication token
+     */
+    401: unknown;
+    /**
+     * The authenticated user does not have access to this resource
+     */
+    403: unknown;
+    /**
+     * Not Found
+     */
+    404: unknown;
+};
+
+export type GetMediaExceptionPreviewByMediaKeyError = GetMediaExceptionPreviewByMediaKeyErrors[keyof GetMediaExceptionPreviewByMediaKeyErrors];
+
+export type GetMediaExceptionPreviewByMediaKeyResponses = {
+    /**
+     * OK
+     */
+    200: MediaExceptionPreviewResponseModel;
+};
+
+export type GetMediaExceptionPreviewByMediaKeyResponse = GetMediaExceptionPreviewByMediaKeyResponses[keyof GetMediaExceptionPreviewByMediaKeyResponses];

@@ -71,10 +71,8 @@ The management API's OpenAPI document is served at `/umbraco/openapi/pagespeed-o
 
 1. Boot `test-sites/Website-V18` (it must actually be running — the document is generated at runtime).
 2. `curl -sk https://localhost:44371/umbraco/openapi/pagespeed-optimizer-management-api.json -o swagger.json` into `src/code/Umbraco.Community.PagespeedOptimizer.BackOffice.Client/`.
-3. Strip the top-level `servers` block before committing — it carries the dev machine's own `https://localhost:44371/` into the generated `client.gen.ts` / `types.gen.ts` as a hard-coded `baseUrl` and would ship in the production bundle.
+3. Replace the top-level `servers` url with `/` before committing (do not remove the block: the generator then falls back to `baseUrl: 'swagger.json'`) — it carries the dev machine's own `https://localhost:44371/` into the generated `client.gen.ts` / `types.gen.ts` as a hard-coded `baseUrl` and would ship in the production bundle.
 4. In `src/code/Umbraco.Community.PagespeedOptimizer.BackOffice.Client/`, run `npm run generate-api` and rebuild with `npm run build`.
-
-Note: the 503 response added to the media exception endpoints is not yet in the committed `swagger.json` / generated TypeScript client; the next regeneration will pick it up.
 
 ## Code Style
 
