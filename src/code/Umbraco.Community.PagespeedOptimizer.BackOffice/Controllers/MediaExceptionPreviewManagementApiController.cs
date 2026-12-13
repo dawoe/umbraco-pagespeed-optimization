@@ -11,6 +11,7 @@ using Umbraco.Cms.Api.Management.Controllers;
 using Umbraco.Cms.Core.Media;
 using Umbraco.Cms.Core.Models;
 using Umbraco.Cms.Core.PropertyEditors;
+using Umbraco.Cms.Core.Security.Authorization;
 using Umbraco.Cms.Core.Services;
 using Umbraco.Cms.Web.Common.Authorization;
 using Umbraco.Cms.Web.Common.Routing;
@@ -33,6 +34,7 @@ public sealed class MediaExceptionPreviewManagementApiController : ManagementApi
     private const int DefaultWidth = 600;
     private const int MaxWidth = 2000;
 
+    private readonly IAuthorizationService authorizationService;
     private readonly IMediaService mediaService;
     private readonly MediaUrlGeneratorCollection mediaUrlGenerators;
     private readonly IImageUrlGenerator imageUrlGenerator;
@@ -41,16 +43,19 @@ public sealed class MediaExceptionPreviewManagementApiController : ManagementApi
     /// <summary>
     /// Initializes a new instance of the <see cref="MediaExceptionPreviewManagementApiController"/> class.
     /// </summary>
+    /// <param name="authorizationService">The authorization service used to check access to the media item.</param>
     /// <param name="mediaService">The media service.</param>
     /// <param name="mediaUrlGenerators">The media URL generators used to resolve the media file path.</param>
     /// <param name="imageUrlGenerator">The image URL generator.</param>
     /// <param name="settings">The page speed optimizer settings.</param>
     public MediaExceptionPreviewManagementApiController(
+        IAuthorizationService authorizationService,
         IMediaService mediaService,
         MediaUrlGeneratorCollection mediaUrlGenerators,
         IImageUrlGenerator imageUrlGenerator,
         IOptions<PageSpeedOptimizerSettings> settings)
     {
+        this.authorizationService = authorizationService;
         this.mediaService = mediaService;
         this.mediaUrlGenerators = mediaUrlGenerators;
         this.imageUrlGenerator = imageUrlGenerator;
@@ -64,14 +69,28 @@ public sealed class MediaExceptionPreviewManagementApiController : ManagementApi
     /// <param name="quality">The override quality (1-100).</param>
     /// <param name="forceWebp">Whether the override forces WebP.</param>
     /// <param name="width">The preview width in pixels (default 600, capped at 2000).</param>
-    /// <returns>The two preview URLs, or 404 Not Found when the media item does not exist, has no file, or is not a supported image type.</returns>
+    /// <returns>
+    /// The two preview URLs; 403 Forbidden when the user may not access the media item; or 404 Not Found when the media
+    /// item does not exist, has no file, or is not a supported image type.
+    /// </returns>
     [HttpGet("preview/{mediaKey:guid}")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [ProducesResponseType(typeof(MediaExceptionPreviewResponseModel), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public IActionResult GetPreview(Guid mediaKey, [FromQuery, Range(1, 100)] int quality, [FromQuery] bool forceWebp, [FromQuery] int? width)
+    public async Task<IActionResult> GetPreview(Guid mediaKey, [FromQuery, Range(1, 100)] int quality, [FromQuery] bool forceWebp, [FromQuery] int? width)
     {
+        // Same per-item check as Umbraco's own media management endpoints (on top of the media section policy).
+        var authorizationResult = await this.authorizationService.AuthorizeResourceAsync(
+            this.User,
+            MediaPermissionResource.WithKeys(mediaKey),
+            AuthorizationPolicies.MediaPermissionByResource);
+        if (!authorizationResult.Succeeded)
+        {
+            return this.Forbidden();
+        }
+
         var media = this.mediaService.GetById(mediaKey);
         if (media is null
             || !media.TryGetMediaPath(Umbraco.Cms.Core.Constants.Conventions.Media.File, this.mediaUrlGenerators, out var path)
