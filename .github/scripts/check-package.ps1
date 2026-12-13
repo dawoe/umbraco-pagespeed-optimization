@@ -75,9 +75,9 @@ $backOffice = $packages | Where-Object { $_.Id -eq $backOfficeId }
 
 # The main package bundles the two persistence providers (they are not published as packages).
 $expectedMainFiles = @(
-    'lib/net10.0/Umbraco.Community.PagespeedOptimizer.dll',
-    'lib/net10.0/Umbraco.Community.PagespeedOptimizer.Persistence.Sqlite.dll',
-    'lib/net10.0/Umbraco.Community.PagespeedOptimizer.Persistence.SqlServer.dll'
+    'lib/net11.0/Umbraco.Community.PagespeedOptimizer.dll',
+    'lib/net11.0/Umbraco.Community.PagespeedOptimizer.Persistence.Sqlite.dll',
+    'lib/net11.0/Umbraco.Community.PagespeedOptimizer.Persistence.SqlServer.dll'
 )
 $missingMainFiles = @($expectedMainFiles | Where-Object { $main.Entries -notcontains $_ })
 if ($missingMainFiles.Count -gt 0) {
@@ -86,7 +86,7 @@ if ($missingMainFiles.Count -gt 0) {
 
 # Core, Infrastructure and BackOffice stay package dependencies and must not be bundled.
 $wronglyBundled = @($expectedIds | Where-Object { $_ -ne $mainId } |
-    ForEach-Object { "lib/net10.0/$_.dll" } |
+    ForEach-Object { "lib/net11.0/$_.dll" } |
     Where-Object { $main.Entries -contains $_ })
 if ($wronglyBundled.Count -gt 0) {
     $problems.Add("Package '$($main.File.Name)' bundles assemblies of other packages: $($wronglyBundled -join ', ')")

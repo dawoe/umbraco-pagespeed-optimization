@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-This is a NuGet package for Umbraco CMS (v18.x, targeting .NET 10) that provides three page speed optimizations:
+This is a NuGet package for Umbraco CMS (v19.x, targeting .NET 11) that provides three page speed optimizations:
 
 - **Static asset caching** — cache-control headers for browser caching
 - **Image optimization** — quality/format conversion with WebP support
@@ -72,9 +72,9 @@ ignored. In CI `PSO_REQUIRE_SQLSERVER=true` makes a missing connection a failure
 The management API's OpenAPI document is served at `/umbraco/openapi/pagespeed-optimizer-management-api.json`
 (the old `/umbraco/swagger/...` URL is gone in Umbraco 18). To regenerate the committed client:
 
-1. Boot `test-sites/Website-V18` (it must actually be running — the document is generated at runtime).
-2. `curl -sk https://localhost:44371/umbraco/openapi/pagespeed-optimizer-management-api.json -o swagger.json` into `src/code/Umbraco.Community.PagespeedOptimizer.BackOffice.Client/`.
-3. Replace the top-level `servers` url with `/` before committing (do not remove the block: the generator then falls back to `baseUrl: 'swagger.json'`) — it carries the dev machine's own `https://localhost:44371/` into the generated `client.gen.ts` / `types.gen.ts` as a hard-coded `baseUrl` and would ship in the production bundle.
+1. Boot `test-sites/Website-V19` (it must actually be running — the document is generated at runtime).
+2. `curl -sk https://localhost:44372/umbraco/openapi/pagespeed-optimizer-management-api.json -o swagger.json` into `src/code/Umbraco.Community.PagespeedOptimizer.BackOffice.Client/`.
+3. Replace the top-level `servers` url with `/` before committing (do not remove the block: the generator then falls back to `baseUrl: 'swagger.json'`) — it carries the dev machine's own `https://localhost:44372` into the generated `client.gen.ts` / `types.gen.ts` as a hard-coded `baseUrl` and would ship in the production bundle.
 4. In `src/code/Umbraco.Community.PagespeedOptimizer.BackOffice.Client/`, run `npm run generate-api` and rebuild with `npm run build`.
 
 ## Code Style
@@ -97,19 +97,19 @@ StyleCop.Analyzers is enforced with warnings-as-errors. Key rules from `src/styl
   - `MediaExceptionMigrationService` is a `BackgroundService`: it waits for `RuntimeLevel.Run`, runs `Database.MigrateAsync()` once, then sets `PersistenceState` to `Available` (or `Unavailable` on no provider / migration failure; neither stops the site). `Pending` is the initial state.
   - `MediaExceptionCache.RebuildAsync` only stores an empty map unless persistence is `Available`; the migration service rebuilds the cache after a successful migration. While unavailable, `OptimizedImageUrlGenerator` falls back to the global `ImageOptimizationSettings`, and the media exception management API endpoints that touch the database answer 503 (`MediaExceptionStorageUnavailableException` mapped to a ProblemDetails response); `GetDefaultValues` is unaffected.
   - **Rule: the migration service must never constructor-inject anything that reaches the EF scope provider or the pooled DbContext factory.** Doing so freezes `DbContextOptions` before the connection string exists on a fresh install, so the migration can never run. The service resolves the DbContext factory and the cache lazily, and `MediaExceptionRepository` takes `Lazy<IEFCoreScopeProvider<PageSpeedOptimizerDbContext>>`. Keep new consumers on the startup path lazy in the same way.
-  - **Never change or re-ID `20260630132738_InitialCreate`** (in either provider project): existing installs have it recorded in `__EFMigrationsHistory`. New schema changes get new migrations via `scripts/add-migration.ps1`; CI runs `check-pending-model-changes.ps1`.
+  - **Never change or re-ID `20260630132738_InitialCreate`** (in either provider project): existing installs have it recorded in `__EFMigrationsHistory`. New schema changes get new migrations via `scripts/add-migration.ps1`; CI runs `check-pending-model-changes.ps1`. EF Core 11 names newly scaffolded migration classes after the full ID (for example `_20261213120000_Name`); if StyleCop or a CA naming rule flags that, suppress the rule in that migration file only.
 - All features are independently toggled and configured via `appsettings.json` under the `Umbraco:Community:PageSpeedOptimizer` key.
 - **`BackOffice` project** is a Razor class library (`Microsoft.NET.Sdk.Razor`) that will host back-office UI for managing the optimizer settings from within the Umbraco admin panel.
 - **Media Exception Workspace View** — `pagespeedoptimizer.workspaceView.mediaException` (in `Umbraco.Community.PagespeedOptimizer.BackOffice.Client/src/workspaces/media-exception/`) shows an "Override image optimizations" toggle, quality slider, and Force WebP toggle on Media items of type "Image", backed by `MediaExceptionManagementApiController`. It is gated by three workspace conditions: `Umb.Workspace.Media`, the built-in `Umb.Condition.WorkspaceContentTypeAlias` (matching `Image`), and a custom `pagespeedoptimizer.condition.imageOptimizationEnabled` condition (in `src/conditions/image-optimization-enabled/`) that calls the `GetDefaultValues` endpoint to check `ImageOptimizationSettings.Enabled`.
   - **Save hook.** A `workspaceContext` extension (`PAGESPEED_MEDIA_EXCEPTION_CONTEXT`, same three conditions as the view) consumes `UMB_MEDIA_WORKSPACE_CONTEXT` and holds the override state (`MediaExceptionEditor`), so values survive tab switches. `installSaveHook` (`save-hook.ts`) replaces `performCreateOrUpdate` on the media workspace instance (our save runs right after the media item saves; a failure fails the save) and `getHasUnpersistedChanges` (so Umbraco's discard prompt includes the override). Neither is an official extension point.
   - **Fallback.** If `performCreateOrUpdate` / `getHasUnpersistedChanges` are missing, the tab gets its own Save button and only a console warning is logged (no message to the editor). If the tripwire (wrapping `requestSubmit`) sees a save that skipped our hook, the tab gets its own Save button and the editor is shown an error notification telling them to use it. If `unique` / `isNew` / `getUnique` are missing, the tab shows "Image optimization overrides are unavailable right now." with no Save button (plus a console warning). The fallback Save is disabled for a new item ("Save the media item first.").
-  - **Load trigger.** `load-trigger.ts` reloads the editor when the workspace's `unique` changes, except for a re-key during create: Umbraco 18.3's `#create` calls `setUnique(serverKey)` while `isNew` is still true when the server assigned another key, and reloading then would wipe the override about to be saved. A real `load()` / `createScaffold()` always passes `isNew` through `undefined` (`resetState()`), which is what tells the two apart.
+  - **Load trigger.** `load-trigger.ts` reloads the editor when the workspace's `unique` changes, except for a re-key during create: Umbraco's `#create` (18.3 and 19.0) calls `setUnique(serverKey)` while `isNew` is still true when the server assigned another key, and reloading then would wipe the override about to be saved. A real `load()` / `createScaffold()` always passes `isNew` through `undefined` (`resetState()`), which is what tells the two apart.
   - **Preview.** `preview.element.ts` calls `GET /media-exception/preview/{mediaKey}` (`MediaExceptionPreviewManagementApiController`), which builds both URLs server-side with `IImageUrlGenerator` so HMAC-signed URLs work. It never upscales. The client shows both images with their sizes, taken from the downloaded blob.
   - **Media access.** Both controllers require the Media section, and every endpoint that touches a media item also checks access to that item (`AuthorizeResourceAsync` with `MediaPermissionResource.WithKeys(mediaKey)` and `AuthorizationPolicies.MediaPermissionByResource`, as Umbraco's own media endpoints do), answering 403 when denied. Never add `[ProducesResponseType]` for 401 or 403: Umbraco's `BackOfficeSecurityRequirementsTransformer` adds both itself, and a duplicate breaks OpenAPI document generation (`ControllerOpenApiTests` guards this).
 
 ## Packaging
 
-The main package `Umbraco.Community.PagespeedOptimizer` bundles the two persistence assemblies (dll + xml docs, into `lib/net10.0`; they are never published as their own packages) and pins `.Infrastructure` to the exact same version (`[x.y.z]`). `.github/scripts/check-package.ps1` verifies the four packages (main, Core, Infrastructure, BackOffice): bundled persistence DLLs present, pinned dependency, compiled client assets, and no dependency on a non-existent `Persistence.*` package.
+The main package `Umbraco.Community.PagespeedOptimizer` bundles the two persistence assemblies (dll + xml docs, into `lib/net11.0`; they are never published as their own packages) and pins `.Infrastructure` to the exact same version (`[x.y.z]`). `.github/scripts/check-package.ps1` verifies the four packages (main, Core, Infrastructure, BackOffice): bundled persistence DLLs present, pinned dependency, compiled client assets, and no dependency on a non-existent `Persistence.*` package.
 
 ## Integration tests
 
@@ -117,9 +117,9 @@ The main package `Umbraco.Community.PagespeedOptimizer` bundles the two persiste
 
 ## Test Sites
 
-`test-sites/Website-V18/` is a full Umbraco v18 site (Clean 8.0.1 starter kit) used for manual testing. It is in the solution but is not packed or published. It references the two persistence projects directly (the local main package only bundles them at pack time).
+`test-sites/Website-V19/` is a full Umbraco v19 site (Clean `19.0.0-rc04` starter kit — no stable v19 Clean exists yet) used for manual testing, at `https://localhost:44372`. It is in the solution but is not packed or published. It references the two persistence projects directly (the local main package only bundles them at pack time).
 
-`test-sites/Website-V17/` is the previous Umbraco v17 site. It is deliberately **outside** the solution and references the published `Umbraco.Community.PagespeedOptimizer` 17.2.1 NuGet package rather than the local sources, which now target Umbraco 18. Keep it that way — adding it back to the solution will break `dotnet restore src/`.
+`test-sites/Website-V18/` (Umbraco 18, published package 18.1.0) and `test-sites/Website-V17/` (Umbraco 17, published package 17.2.1) are the previous sites. They are deliberately **outside** the solution and reference the published `Umbraco.Community.PagespeedOptimizer` NuGet package rather than the local sources, which now target Umbraco 19. Keep it that way — adding either back to the solution will break `dotnet restore src/`.
 
 ## Releasing a new version
 
@@ -132,9 +132,13 @@ alongside `AssemblyVersion` / `VersionPrefix` / `InformationalVersion` in `src/D
 
 The media exception save hook relies on members of the media workspace that are not official extension points. On every Umbraco upgrade, re-check that the media workspace still exposes `performCreateOrUpdate` and `getHasUnpersistedChanges` and that `_handleSave` calls `this.performCreateOrUpdate` (in Umbraco 18.3: `content-detail-workspace-base.ts`), then run the manual save scenarios. Also re-check the load trigger (`load-trigger.ts`) against `#create` (18.3 can re-key via `setUnique(persisted.unique)` while `isNew` is still true, before `setIsNew(false)`) and against `resetState()` (18.3 sets `isNew` to `undefined` at the start of every `load()` / `createScaffold()`): if either changes, a re-key could reload the editor mid-save or a real load could be mistaken for a re-key.
 
+Last verified against Umbraco 19.0.0, where all of the above still holds. New in 19: `createScaffold` sets `isNew = true` before the scaffold request (after `resetState()`), and load/scaffold run the new `initHook` / `incomingDataHook` hooks.
+
 ## Branch Strategy
 
-Feature branches → `develop` → `main` (triggers NuGet release via GitHub Actions).
+Feature branches → `develop` → `main` (triggers NuGet release via GitHub Actions). Pushes to `develop` publish beta packages to MyGet.
+
+Umbraco 18 is maintained on its own line: feature/hotfix branches → `v18/develop` (MyGet betas) → `v18/main` (manual NuGet release, guarded to `refs/heads/v18/main`). That line stays on .NET 10 and Umbraco `[18.1.1,19.0.0)`.
 
 ## Claude Code local setup
 

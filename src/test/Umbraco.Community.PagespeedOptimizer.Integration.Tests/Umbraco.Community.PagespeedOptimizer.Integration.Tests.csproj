@@ -4,8 +4,8 @@
     <PackageReference Include="Umbraco.Cms.Tests.Integration" />
     <!-- Umbraco.Cms.Tests.Integration depends on AutoFixture.NUnit3, which requires NUnit 3.x (as the Umbraco docs state). -->
     <PackageReference Update="NUnit" VersionOverride="3.14.0" />
-    <!-- Umbraco.Cms.Tests.Integration requires Microsoft.NET.Test.Sdk >= 18.8.1; the other test projects keep the central version. -->
-    <PackageReference Update="Microsoft.NET.Test.Sdk" VersionOverride="18.8.1" />
+    <!-- Umbraco.Cms.Tests.Integration requires Microsoft.NET.Test.Sdk >= 18.11.1; the other test projects keep the central version. -->
+    <PackageReference Update="Microsoft.NET.Test.Sdk" VersionOverride="18.11.1" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,6 +1,6 @@
 # Umbraco PageSpeed Optimizer
 
-This release targets Umbraco 18 (18.1.1+). Umbraco 17 support ends at package version 17.2.1.
+This release targets Umbraco 19 (19.0.0+). Umbraco 18 is maintained on the `v18/*` branches (18.x releases). Umbraco 17 support ends at package version 17.2.1.
 
 This Umbraco package improves your Google page speed score by optionally applying :
 
